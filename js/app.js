@@ -175,7 +175,7 @@ function telaInicio() {
     </div>
     <section class="cartao">
       <h3>${esc(nomeMes(mes))}</h3>
-      <div class="grade-2">
+      <div class="grade-2 resumo-4">
         <div class="metrica"><div class="rotulo">Combustível</div><div class="valor">${R.reais(res.combustivel)}</div><div class="sub">${res.abastecimentos} abastec. · ${R.dec(res.litros, 1)} L</div></div>
         <div class="metrica"><div class="rotulo">Despesas</div><div class="valor">${R.reais(res.despesas)}</div><div class="sub">manutenção e outros</div></div>
         <div class="metrica"><div class="rotulo">Corridas lançadas</div><div class="valor">${R.reais(res.ganhos)}</div><div class="sub">${res.corridas} ${res.corridas === 1 ? 'corrida' : 'corridas'} (99 e particular)</div></div>

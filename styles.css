@@ -61,7 +61,7 @@ h1 { font-size: 1.4rem; } h2 { font-size: 1.12rem; } h3 { font-size: .95rem; col
 .cartao > h2, .cartao > h3 { margin-bottom: 10px; }
 .linha { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .grade-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.grade-3 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.grade-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 @media (max-width: 380px) { .grade-3 { grid-template-columns: 1fr 1fr; } }
 .pilha > * + * { margin-top: 12px; }
 
@@ -174,9 +174,37 @@ dialog .acoes .esq { margin-right: auto; }
 
 .fotos { border: 1px dashed rgba(0, 229, 255, .35); border-radius: 14px; padding: 10px 12px; background: rgba(0, 229, 255, .04); }
 .fotos > span { display: block; font-size: .8rem; color: var(--texto-2); margin-bottom: 8px; }
-.fotos-bts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.fotos-bts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .fotos-bts .btn { font-size: .82rem; padding: 6px 4px; gap: 4px; flex-direction: column; min-height: 58px; }
 .fotos-bts .btn svg { width: 20px; height: 20px; color: var(--ciano); }
 .fotos-bts .btn[aria-disabled=true] { opacity: .5; pointer-events: none; }
 .fotos .dica { margin-top: 6px; }
 input.lido { border-color: var(--ciano); box-shadow: 0 0 0 2px rgba(0, 229, 255, .18); }
+
+/* ---------- responsivo (telas pequenas, tablets e computador) ---------- */
+.topo .usuario .selo, .selo { white-space: nowrap; }
+.fotos-bts .btn { width: 100%; min-width: 0; text-align: center; line-height: 1.15; }
+.atalho b, .atalho small { overflow-wrap: anywhere; }
+@media (max-width: 360px) {
+  .principal { padding-left: 12px; padding-right: 12px; }
+  .wordmark small { font-size: .5rem; letter-spacing: .1em; }
+  .wordmark img { height: 26px; }
+  .topo .marca > img { width: 36px; }
+  .atalho { min-height: 84px; padding: 12px; }
+  .atalho small { font-size: .72rem; }
+  .metrica .valor { font-size: 1.08rem; }
+  .grade-3 { gap: 6px; }
+  dialog { padding: 14px; }
+  .fotos-bts .btn { font-size: .74rem; }
+}
+@media (min-width: 720px) {
+  .principal { max-width: 760px; }
+  .atalhos { grid-template-columns: repeat(4, 1fr); }
+  .grade-2.resumo-4 { grid-template-columns: repeat(4, 1fr); }
+  .abas { left: 50%; right: auto; transform: translateX(-50%); width: min(560px, 100%); bottom: 12px; border: 1px solid var(--borda); border-radius: 18px; padding-bottom: 6px; }
+  .fab { right: max(18px, calc(50vw - 380px + 18px)); bottom: 96px; }
+}
+@media (hover: hover) {
+  .atalho:hover, .lista li:hover { border-color: rgba(122, 34, 229, .55); background-color: rgba(122, 34, 229, .08); }
+  .abas a:hover { color: var(--texto); }
+}

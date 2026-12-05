@@ -1,5 +1,5 @@
 // Guarda só os arquivos do site (abre rápido e com internet fraca). Os dados vêm sempre do Supabase.
-const VERSAO = 'driver-v8';
+const VERSAO = 'driver-v9';
 const ARQUIVOS = ['./', 'index.html', 'styles.css', 'config.js', 'manifest.webmanifest',
   'js/app.js', 'js/regras.js', 'js/dados.js', 'vendor/supabase.js', 'assets/icon-192.png', 'assets/apple-touch-icon.png', 'assets/marca.png', 'assets/wordmark.png'];
 self.addEventListener('install', (e) => {
