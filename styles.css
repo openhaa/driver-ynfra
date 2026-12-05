@@ -41,9 +41,9 @@ h1 { font-size: 1.4rem; } h2 { font-size: 1.12rem; } h3 { font-size: .95rem; col
 .principal { padding: calc(var(--topo) + 14px) 16px calc(100px + var(--baixo)); max-width: 640px; margin: 0 auto; }
 .topo { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
 .topo .marca { display: flex; align-items: center; gap: 10px; }
-.topo .marca img { width: 40px; height: auto; }
+.topo .marca > img { width: 44px; height: auto; }
 .wordmark { font-family: "Outfit", -apple-system, sans-serif; font-weight: 600; letter-spacing: -.02em; line-height: 1; }
-.wordmark b { font-weight: 600; font-size: 1.7rem; display: block; color: #fff; }
+.wordmark img { display: block; height: 30px; width: auto; }
 .wordmark small { display: block; font-size: .58rem; letter-spacing: .14em; color: var(--texto-3); margin-top: 3px; font-weight: 500; }
 .wordmark .ponto-i { color: var(--ciano); }
 .topo .usuario { font-size: .75rem; color: var(--texto-3); text-align: right; }
@@ -164,8 +164,8 @@ dialog .acoes .esq { margin-right: auto; }
 
 .login { min-height: 100dvh; display: grid; place-items: center; padding: 24px 16px; }
 .login .cartao { width: min(400px, 100%); }
-.login img { width: 96px; height: auto; display: block; margin: 0 auto 8px; }
-.login .wordmark { text-align: center; } .login .wordmark b { font-size: 2.4rem; } .login .wordmark small { font-size: .7rem; }
+.login form > img { width: 96px; height: auto; display: block; margin: 0 auto 8px; }
+.login .wordmark { text-align: center; } .login .wordmark img { height: 46px; margin: 0 auto; } .login .wordmark small { font-size: .7rem; }
 
 .com-botao { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
 .com-botao .btn { min-width: 46px; padding: 0 12px; color: var(--ciano); }
