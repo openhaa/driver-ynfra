@@ -71,7 +71,7 @@ function todosItens() {
 function casca(conteudo) {
   const email = E.usuario?.email || '';
   app.innerHTML = `<main class="principal">
-      <header class="topo"><div class="marca"><img src="assets/icon-192.png" alt=""><h1>Driver</h1></div><div class="usuario">${D.modoLocal ? '<span class="selo">modo local</span>' : esc(email)}</div></header>
+      <header class="topo"><div class="marca"><img src="assets/marca.png" alt=""><h1 class="wordmark"><b>driver</b><small>CONTROLE DE ABASTECIMENTO</small></h1></div><div class="usuario">${D.modoLocal ? '<span class="selo">modo local</span>' : esc(email)}</div></header>
       ${conteudo}
     </main>
     <button class="fab" id="fab" aria-label="Novo lançamento">${I.mais}</button>
@@ -440,7 +440,7 @@ function formSenha() {
 // ---------- login e início ----------
 function telaLogin(msg = '') {
   app.innerHTML = `<div class="login"><form class="cartao pilha" id="login">
-      <img src="assets/icon-192.png" alt=""><h1 style="text-align:center">Driver</h1>
+      <img src="assets/marca.png" alt=""><h1 class="wordmark"><b>driver</b><small>CONTROLE DE ABASTECIMENTO</small></h1>
       ${msg ? `<div class="faixa">${esc(msg)}</div>` : ''}
       ${campo('E-mail', '<input type="email" name="email" autocomplete="username" required>')}
       ${campo('Senha', '<input type="password" name="senha" autocomplete="current-password" required>')}
