@@ -1,0 +1,18 @@
+# Driver (driver.ynfra.pro)
+
+Site para lançar pelo celular, na hora: abastecimentos, despesas do carro e corridas da 99 e particulares.
+Mesmo modelo do site de horas: arquivos estáticos no GitHub Pages, dados no Supabase, instalável no iPhone.
+
+## Colocar no ar
+1. **Supabase**: criar um projeto novo. Em *SQL Editor*, rodar `banco/schema.sql`.
+2. Em *Authentication > Users*, criar o usuário (e-mail e senha). Trocar o e-mail em `banco/dados-iniciais.sql` e rodar.
+3. Rodar `banco/historico-drivvo.sql` uma vez (traz os 55 abastecimentos e 6 despesas do Drivvo).
+4. Em *Project Settings > API Keys*, copiar a URL e a *Publishable key* para `config.js`. Nunca a *secret key*.
+5. **GitHub**: subir estes arquivos no repositório e ligar *Settings > Pages* (branch `main`, pasta raiz). O arquivo `CNAME` já diz `driver.ynfra.pro`.
+6. **DNS** do ynfra.pro: registro CNAME `driver` → `openhaa.github.io`. Depois marcar *Enforce HTTPS* no Pages.
+7. No iPhone: abrir driver.ynfra.pro no Safari > Compartilhar > **Adicionar à Tela de Início**.
+
+Sem chaves em `config.js`, o site funciona em "modo local" (dados só no aparelho), útil para testar.
+
+## Testes
+`node tests/regras.test.mjs`

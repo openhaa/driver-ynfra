@@ -1,0 +1,104 @@
+// Camada de dados: Supabase (padrão) ou "modo local" quando config.js está vazio.
+const cfg = window.CONFIG_SITE || {};
+export const modoLocal = !cfg.supabaseUrl || !cfg.supabaseAnonKey;
+
+let sb = null;
+if (!modoLocal) {
+  sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, {
+    // lock simples: o padrão às vezes trava no iPhone quando o app volta do segundo plano.
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, lock: async (_n, _t, fn) => fn() },
+  });
+}
+
+export const TABELAS = ['veiculos', 'abastecimentos', 'despesas', 'corridas'];
+const novoId = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2));
+
+const CHAVE = 'driver-ynfra-v1';
+function lerLocal() {
+  try { const d = JSON.parse(localStorage.getItem(CHAVE) || '{}'); for (const t of TABELAS) d[t] ||= []; return d; }
+  catch { return Object.fromEntries(TABELAS.map((t) => [t, []])); }
+}
+function gravarLocal(d) { try { localStorage.setItem(CHAVE, JSON.stringify(d)); } catch { /* sem espaço */ } }
+
+export function comPrazo(p, ms = 15000, msg = 'O servidor demorou para responder. Verifique a internet e tente de novo.') {
+  let t; const prazo = new Promise((_, e) => { t = setTimeout(() => e(new Error(msg)), ms); });
+  return Promise.race([p, prazo]).finally(() => clearTimeout(t));
+}
+function traduz(e) {
+  const m = String(e?.message || e);
+  if (/Invalid login/i.test(m)) return new Error('E-mail ou senha incorretos.');
+  if (/Email not confirmed/i.test(m)) return new Error('E-mail ainda não confirmado.');
+  if (/rate limit/i.test(m)) return new Error('Muitas tentativas. Aguarde alguns minutos.');
+  if (/Failed to fetch|NetworkError|Load failed/i.test(m)) return new Error('Sem conexão com a internet.');
+  if (/row-level security|permission denied/i.test(m)) return new Error('Seu usuário não tem permissão (não está na lista de membros).');
+  return new Error(m);
+}
+
+export async function usuarioAtual() {
+  if (modoLocal) return { email: 'modo local' };
+  const { data } = await comPrazo(sb.auth.getSession());
+  return data.session?.user || null;
+}
+export async function entrar(email, senha) {
+  const { error } = await comPrazo(sb.auth.signInWithPassword({ email, password: senha }));
+  if (error) throw traduz(error);
+}
+export async function sair() { if (sb) await sb.auth.signOut(); }
+export async function recuperarSenha(email) {
+  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+  if (error) throw traduz(error);
+}
+export async function trocarSenha(nova) {
+  const { error } = await sb.auth.updateUser({ password: nova });
+  if (error) throw traduz(error);
+}
+export function aoMudarSessao(fn) { if (sb) sb.auth.onAuthStateChange((ev, s) => fn(ev, s)); }
+
+const hhmm = (t) => (t ? String(t).slice(0, 5) : null);
+export async function carregarTudo() {
+  if (modoLocal) return lerLocal();
+  const rs = await comPrazo(Promise.all([
+    sb.from('veiculos').select('*').order('nome'),
+    sb.from('abastecimentos').select('*').order('data').order('odometro'),
+    sb.from('despesas').select('*').order('data'),
+    sb.from('corridas').select('*').order('data').order('inicio'),
+  ]));
+  for (const r of rs) if (r.error) throw traduz(r.error);
+  const [v, a, d, c] = rs.map((r) => r.data);
+  return {
+    veiculos: v,
+    abastecimentos: a.map((x) => ({ ...x, hora: hhmm(x.hora) })),
+    despesas: d,
+    corridas: c.map((x) => ({ ...x, inicio: hhmm(x.inicio), fim: hhmm(x.fim) })),
+  };
+}
+
+export async function salvar(tabela, registro) {
+  const agora = new Date().toISOString();
+  if (modoLocal) {
+    const d = lerLocal(); const lista = d[tabela];
+    if (registro.id) {
+      const i = lista.findIndex((x) => x.id === registro.id);
+      const novo = { ...lista[i], ...registro, atualizado_em: agora };
+      if (i >= 0) lista[i] = novo; else lista.push(novo);
+      gravarLocal(d); return novo;
+    }
+    const novo = { ...registro, id: novoId(), criado_em: agora };
+    lista.push(novo); gravarLocal(d); return novo;
+  }
+  const r = { ...registro };
+  if (r.id) {
+    r.atualizado_em = agora;
+    const { data, error } = await comPrazo(sb.from(tabela).update(r).eq('id', r.id).select().single());
+    if (error) throw traduz(error); return data;
+  }
+  delete r.id;
+  const { data, error } = await comPrazo(sb.from(tabela).insert(r).select().single());
+  if (error) throw traduz(error); return data;
+}
+
+export async function excluir(tabela, id) {
+  if (modoLocal) { const d = lerLocal(); d[tabela] = d[tabela].filter((x) => x.id !== id); gravarLocal(d); return; }
+  const { error } = await comPrazo(sb.from(tabela).delete().eq('id', id));
+  if (error) throw traduz(error);
+}
