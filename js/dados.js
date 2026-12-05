@@ -93,7 +93,12 @@ export async function salvar(tabela, registro) {
     if (error) throw traduz(error); return data;
   }
   delete r.id;
-  const { data, error } = await comPrazo(sb.from(tabela).insert(r).select().single());
+  let { data, error } = await comPrazo(sb.from(tabela).insert(r).select().single());
+  // Banco ainda sem as colunas de localização: grava sem elas.
+  if (error && /lat|lng|precisao/.test(error.message || '') && /column/i.test(error.message || '')) {
+    delete r.lat; delete r.lng; delete r.precisao;
+    ({ data, error } = await comPrazo(sb.from(tabela).insert(r).select().single()));
+  }
   if (error) throw traduz(error); return data;
 }
 

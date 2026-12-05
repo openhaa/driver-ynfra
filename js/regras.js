@@ -80,3 +80,36 @@ export function ultimoOdometro(veiculoId, abastecimentos = [], despesas = []) {
 
 export const reais = (v) => v == null ? '—' : Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 export const dec = (v, c = 2) => v == null ? '—' : Number(v).toLocaleString('pt-BR', { minimumFractionDigits: c, maximumFractionDigits: c });
+
+// Distância em metros entre dois pontos (fórmula de haversine).
+export function distanciaM(lat1, lng1, lat2, lng2) {
+  const rad = (g) => g * Math.PI / 180, R = 6371000;
+  const a = Math.sin(rad(lat2 - lat1) / 2) ** 2 + Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(rad(lng2 - lng1) / 2) ** 2;
+  return Math.round(2 * R * Math.asin(Math.sqrt(a)));
+}
+
+// Posto já usado antes perto deste ponto (abastecimentos com lat/lng e nome do posto).
+export function postoConhecido(abastecimentos, lat, lng, raio = 250) {
+  let melhor = null;
+  for (const a of abastecimentos) {
+    if (a.lat == null || a.lng == null || !a.posto) continue;
+    const d = distanciaM(lat, lng, Number(a.lat), Number(a.lng));
+    if (d <= raio && (!melhor || d < melhor.distancia)) melhor = { nome: a.posto, distancia: d };
+  }
+  return melhor;
+}
+
+// Converte a resposta do OpenStreetMap (Overpass) em lista de postos, do mais perto ao mais longe.
+export function postosOsm(json, lat, lng) {
+  const vistos = new Set(), lista = [];
+  for (const el of json?.elements || []) {
+    const t = el.tags || {};
+    const p = el.lat != null ? el : el.center; if (!p) continue;
+    const marca = t.brand && t.name && !t.name.toLowerCase().includes(t.brand.toLowerCase()) ? ` (${t.brand})` : '';
+    const nome = (t.name || t.brand || t.operator || '').trim(); if (!nome) continue;
+    const completo = nome + marca;
+    if (vistos.has(completo.toLowerCase())) continue; vistos.add(completo.toLowerCase());
+    lista.push({ nome: completo, distancia: distanciaM(lat, lng, p.lat, p.lon) });
+  }
+  return lista.sort((a, b) => a.distancia - b.distancia);
+}

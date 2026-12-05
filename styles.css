@@ -161,3 +161,8 @@ dialog .acoes .esq { margin-right: auto; }
 .login { min-height: 100dvh; display: grid; place-items: center; padding: 24px 16px; }
 .login .cartao { width: min(400px, 100%); }
 .login img { width: 64px; height: 64px; border-radius: 16px; display: block; margin: 0 auto 12px; }
+
+.com-botao { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.com-botao .btn { min-width: 46px; padding: 0 12px; color: var(--ciano); }
+#sug-postos { margin-top: -4px; }
+#sug-postos .btn { font-weight: 500; color: var(--texto-2); }

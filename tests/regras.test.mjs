@@ -24,3 +24,15 @@ const res = R.resumoMes('2026-11', {
 });
 assert.deepEqual(res, { corridas: 1, ganhos: 12, km_corridas: 5, combustivel: 0, litros: 95, abastecimentos: 4, despesas: 50 });
 console.log('ok regras');
+// localização
+assert.equal(R.distanciaM(-23.5, -47.45, -23.5, -47.45), 0);
+const dd = R.distanciaM(-23.5, -47.45, -23.501, -47.45); assert.ok(dd > 105 && dd < 117, String(dd));
+assert.deepEqual(R.postoConhecido([{ lat: -23.5005, lng: -47.45, posto: 'Posto Puma' }, { lat: -23.6, lng: -47.45, posto: 'Longe' }], -23.5, -47.45), { nome: 'Posto Puma', distancia: 56 });
+assert.equal(R.postoConhecido([{ lat: -23.6, lng: -47.45, posto: 'Longe' }], -23.5, -47.45), null);
+const osm = { elements: [
+  { type: 'node', lat: -23.502, lon: -47.45, tags: { amenity: 'fuel', name: 'Auto Posto Marechal', brand: 'Ipiranga' } },
+  { type: 'way', center: { lat: -23.5001, lon: -47.45 }, tags: { amenity: 'fuel', brand: 'Shell' } },
+  { type: 'node', lat: -23.5, lon: -47.45, tags: { amenity: 'fuel' } },
+] };
+assert.deepEqual(R.postosOsm(osm, -23.5, -47.45).map((p) => p.nome), ['Shell', 'Auto Posto Marechal (Ipiranga)']);
+console.log('ok localização');

@@ -18,6 +18,7 @@ const I = {
   pessoa: ic('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>'),
   chave: ic('<path d="M14.7 6.3a4 4 0 1 0 3 3L21 6l-3-3-3.3 3.3z"/><path d="M9.5 14.5 3 21"/><path d="M6 18l2 2"/>'),
   mais: ic('<path d="M12 5v14M5 12h14"/>'),
+  pino: ic('<path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>'),
 };
 const ABAS = [['inicio', 'Início'], ['historico', 'Histórico'], ['ajustes', 'Ajustes']];
 const TIPOS = {
@@ -90,7 +91,7 @@ function itemHtml(it) {
   let t = '', o = '', sub = '';
   if (it.t === 'abast') {
     t = `${x.combustivel}${x.litros ? ' · ' + R.dec(x.litros, 2) + ' L' : ''}`;
-    o = [x.posto, x.odometro ? x.odometro.toLocaleString('pt-BR') + ' km' : '', x.tanque_cheio ? 'cheio' : 'parcial'].filter(Boolean).join(' · ');
+    o = [x.posto, x.odometro ? x.odometro.toLocaleString('pt-BR') + ' km' : '', x.tanque_cheio ? 'cheio' : 'parcial', quem(x)].filter(Boolean).join(' · ');
     const c = consumosCache()[x.id]; if (c) sub = R.dec(c.kml, 1) + ' km/L';
   } else if (it.t === 'corrida') {
     t = `${x.app}${x.tipo ? ' ' + x.tipo : ''} · ${x.inicio}`;
@@ -104,6 +105,12 @@ function itemHtml(it) {
   return `<li data-t="${it.t}" data-id="${x.id}"><div class="ic ${cls}">${TIPOS[it.t].ic}</div>
     <div class="det"><div class="t">${esc(t)}</div><div class="o">${esc(o) || '&nbsp;'}</div></div>
     <div class="tot">${sinal} ${R.reais(it.valor)}${sub ? `<small>${esc(sub)}</small>` : ''}</div></li>`;
+}
+// Mostra quem lançou quando não foi a pessoa logada (ex.: Lenita).
+function quem(x) {
+  if (!x.criado_por || !E.usuario?.email || x.criado_por === E.usuario.email) return '';
+  const n = x.criado_por.split('@')[0].replace(/[._\d]+/g, ' ').trim().split(' ')[0];
+  return 'por ' + n.charAt(0).toUpperCase() + n.slice(1);
 }
 function listaAgrupada(itens) {
   if (!itens.length) return '<p class="vazio">Nada lançado aqui ainda.</p>';
@@ -190,6 +197,19 @@ function telaAjustes() {
   $('#trocar-senha')?.addEventListener('click', formSenha);
 }
 
+// ---------- postos pelo mapa (OpenStreetMap, gratuito, sem chave) ----------
+const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+async function buscaPostosOsm(lat, lng, raio = 300) {
+  const q = `[out:json][timeout:10];(node(around:${raio},${lat},${lng})[amenity=fuel];way(around:${raio},${lat},${lng})[amenity=fuel];);out center tags;`;
+  for (const url of OVERPASS) {
+    try {
+      const r = await D.comPrazo(fetch(url + '?data=' + encodeURIComponent(q)), 9000);
+      if (r.ok) return R.postosOsm(await r.json(), lat, lng);
+    } catch { /* tenta o próximo */ }
+  }
+  throw new Error('Mapa indisponível');
+}
+
 // ---------- formulários ----------
 function escolherNovo() {
   abrir(`<h2>Novo lançamento</h2><div class="atalhos" style="margin:0">
@@ -256,7 +276,8 @@ function formAbast(x = null) {
     </div>
     <div class="fraco">Preencha dois dos três; o terceiro é calculado.</div>
     <label class="chave"><span>Tanque cheio</span><input type="checkbox" name="tanque_cheio" ${x ? (x.tanque_cheio ? 'checked' : '') : 'checked'}></label>
-    ${campo('Posto', `<input name="posto" list="postos" autocomplete="off" value="${esc(x?.posto || '')}"><datalist id="postos">${postos.map((p) => `<option value="${esc(p)}">`).join('')}</datalist>`)}
+    <label class="campo"><span>Posto</span><div class="com-botao"><input name="posto" list="postos" autocomplete="off" value="${esc(x?.posto || '')}"><button type="button" class="btn" id="localizar" aria-label="Achar o posto pela localização">${I.pino}</button></div><datalist id="postos">${postos.map((p) => `<option value="${esc(p)}">`).join('')}</datalist></label>
+    <div class="dica" id="dica-posto"></div><div class="chips" id="sug-postos"></div>
     <details class="mais" ${x?.pagamento || x?.obs ? 'open' : ''}><summary>Mais detalhes</summary><div class="pilha">
       ${campo('Pagamento', `<select name="pagamento"><option value="">—</option>${opcoes(['Pix', 'Débito', 'Crédito', 'Dinheiro'], x?.pagamento)}</select>`)}
       ${campo('Observação', `<textarea name="obs">${esc(x?.obs || '')}</textarea>`)}
@@ -283,6 +304,29 @@ function formAbast(x = null) {
       const o = R.num(f.odometro.value);
       $('#dica-odo', d).textContent = o && odoAnt ? (o > odoAnt ? `+${(o - odoAnt).toLocaleString('pt-BR')} km desde o último registro` : 'Menor que o último odômetro registrado') : '';
     });
+    let local = x?.lat != null ? { lat: Number(x.lat), lng: Number(x.lng), precisao: x.precisao } : null;
+    const dica = $('#dica-posto', d), sug = $('#sug-postos', d);
+    const localizar = async (auto) => {
+      if (!navigator.geolocation) { if (!auto) dica.textContent = 'Este aparelho não informa a localização.'; return; }
+      dica.textContent = 'Procurando o posto pela localização…'; sug.innerHTML = '';
+      try {
+        const pos = await new Promise((ok, erro) => navigator.geolocation.getCurrentPosition(ok, erro, { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 }));
+        local = { lat: pos.coords.latitude, lng: pos.coords.longitude, precisao: Math.round(pos.coords.accuracy) };
+        const conhecido = R.postoConhecido(E.abastecimentos, local.lat, local.lng);
+        let lista = [];
+        try { lista = await buscaPostosOsm(local.lat, local.lng); } catch { /* sem mapa: usa só o histórico */ }
+        if (conhecido) lista = [{ nome: conhecido.nome, distancia: conhecido.distancia }, ...lista.filter((p) => p.nome.toLowerCase() !== conhecido.nome.toLowerCase())];
+        if (!lista.length) { dica.textContent = 'Nenhum posto encontrado aqui perto. Digite o nome.'; return; }
+        if (!f.posto.value || auto !== 'manter') f.posto.value = lista[0].nome;
+        dica.textContent = `${conhecido ? 'Posto onde você já abasteceu' : 'Posto mais perto'} (${lista[0].distancia} m).${lista.length > 1 ? ' Outros por perto:' : ''}`;
+        sug.innerHTML = lista.slice(1, 5).map((p) => `<button type="button" class="btn pequeno" data-p="${esc(p.nome)}">${esc(p.nome)} · ${p.distancia} m</button>`).join('');
+        sug.querySelectorAll('[data-p]').forEach((b) => { b.onclick = () => { f.posto.value = b.dataset.p; }; });
+      } catch (e) {
+        dica.textContent = e?.code === 1 ? 'Localização negada. Libere em Ajustes › Privacidade › Serviços de Localização › Safari.' : 'Não foi possível achar a localização. Digite o nome do posto.';
+      }
+    };
+    $('#localizar', d).onclick = () => localizar(false);
+    if (!x) localizar(true);
     ligarRodape(d, 'abast', x, (r) => {
       const c = R.completaAbastecimento(r);
       if (!r.data || c.valor == null) { aviso('Informe a data e o valor (ou preço e litros).', true); return null; }
@@ -291,6 +335,7 @@ function formAbast(x = null) {
         odometro: R.num(r.odometro) != null ? Math.round(R.num(r.odometro)) : null,
         preco_litro: c.preco_litro, litros: c.litros, valor: c.valor, tanque_cheio: !!r.tanque_cheio,
         posto: r.posto?.trim() || null, pagamento: r.pagamento || null, obs: r.obs?.trim() || null,
+        ...(local ? { lat: local.lat, lng: local.lng, precisao: local.precisao ?? null } : {}),
       };
     });
   });
