@@ -18,10 +18,12 @@ const I = {
   pessoa: ic('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>'),
   chave: ic('<path d="M14.7 6.3a4 4 0 1 0 3 3L21 6l-3-3-3.3 3.3z"/><path d="M9.5 14.5 3 21"/><path d="M6 18l2 2"/>'),
   mais: ic('<path d="M12 5v14M5 12h14"/>'),
+  painel: ic('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'),
   camera: ic('<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>'),
   pino: ic('<path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>'),
 };
 const ABAS = [['inicio', 'Início'], ['historico', 'Histórico'], ['ajustes', 'Ajustes']];
+const PAINEL_URL = 'https://claude.ai/artifact/L8bf9anDxMvUsBXY8XKdfy';
 const TIPOS = {
   abast: { tabela: 'abastecimentos', nome: 'Abastecimento', ic: I.bomba },
   corrida: { tabela: 'corridas', nome: 'Corrida', ic: I.carro },
@@ -98,7 +100,7 @@ function casca(conteudo) {
       ${conteudo}
     </main>
     <button class="fab" id="fab" aria-label="Novo lançamento">${I.mais}</button>
-    <nav class="abas">${ABAS.map(([k, n]) => `<a href="#${k}" class="${E.aba === k ? 'ativa' : ''}">${I[k]}<span>${n}</span></a>`).join('')}</nav>`;
+    <nav class="abas">${ABAS.slice(0, 2).map(([k, n]) => `<a href="#${k}" class="${E.aba === k ? 'ativa' : ''}">${I[k]}<span>${n}</span></a>`).join('')}<a href="${PAINEL_URL}" target="_blank" rel="noopener">${I.painel}<span>Painel</span></a>${ABAS.slice(2).map(([k, n]) => `<a href="#${k}" class="${E.aba === k ? 'ativa' : ''}">${I[k]}<span>${n}</span></a>`).join('')}</nav>`;
   $('#fab').onclick = escolherNovo;
 }
 function render() {

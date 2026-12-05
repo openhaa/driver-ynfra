@@ -49,7 +49,7 @@ h1 { font-size: 1.4rem; } h2 { font-size: 1.12rem; } h3 { font-size: .95rem; col
 .topo .usuario { font-size: .75rem; color: var(--texto-3); text-align: right; }
 
 .abas {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: grid; grid-template-columns: repeat(3, 1fr);
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: grid; grid-template-columns: repeat(4, 1fr);
   background: rgba(11, 10, 20, .92); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
   border-top: 1px solid var(--borda); padding: 6px 4px calc(6px + var(--baixo));
 }
@@ -61,7 +61,7 @@ h1 { font-size: 1.4rem; } h2 { font-size: 1.12rem; } h3 { font-size: .95rem; col
 .cartao > h2, .cartao > h3 { margin-bottom: 10px; }
 .linha { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .grade-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.grade-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.grade-3 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
 @media (max-width: 380px) { .grade-3 { grid-template-columns: 1fr 1fr; } }
 .pilha > * + * { margin-top: 12px; }
 
@@ -174,7 +174,7 @@ dialog .acoes .esq { margin-right: auto; }
 
 .fotos { border: 1px dashed rgba(0, 229, 255, .35); border-radius: 14px; padding: 10px 12px; background: rgba(0, 229, 255, .04); }
 .fotos > span { display: block; font-size: .8rem; color: var(--texto-2); margin-bottom: 8px; }
-.fotos-bts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.fotos-bts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .fotos-bts .btn { font-size: .82rem; padding: 6px 4px; gap: 4px; flex-direction: column; min-height: 58px; }
 .fotos-bts .btn svg { width: 20px; height: 20px; color: var(--ciano); }
 .fotos-bts .btn[aria-disabled=true] { opacity: .5; pointer-events: none; }
