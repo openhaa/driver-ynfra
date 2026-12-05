@@ -2,7 +2,7 @@
 export const COMBUSTIVEIS = ['Gasolina comum', 'Gasolina aditivada', 'Etanol', 'GNV', 'Diesel'];
 export const TIPOS_DESPESA = ['Troca de óleo', 'Manutenção', 'Pneus', 'Freios', 'Lavagem', 'Estacionamento', 'Pedágio', 'Multa', 'Seguro', 'IPVA / licenciamento', 'Parcela', 'Outro'];
 export const APPS = ['99', 'Particular', 'Uber', 'Lalamove'];
-export const PAGAMENTOS = ['Pix', 'Dinheiro', 'Cartão', 'Pelo app'];
+export const PAGAMENTOS = ['Pix', 'Dinheiro', 'Cartão', 'Pelo app', 'Crédito + Dinheiro'];
 
 const r2 = (n) => Math.round(n * 100) / 100;
 const r3 = (n) => Math.round(n * 1000) / 1000;
@@ -112,4 +112,13 @@ export function postosOsm(json, lat, lng) {
     lista.push({ nome: completo, distancia: distanciaM(lat, lng, p.lat, p.lon) });
   }
   return lista.sort((a, b) => a.distancia - b.distancia);
+}
+
+// Digitação estilo Nubank: só dígitos, os últimos (casas) ficam depois da vírgula.
+// "1" -> "0,01"; "1234" -> "12,34"; "123456" -> "1.234,56".
+export function mascaraValor(texto, casas = 2) {
+  const d = String(texto ?? '').replace(/\D/g, '').replace(/^0+/, '');
+  if (!d) return '';
+  const n = Number(d) / 10 ** casas;
+  return n.toLocaleString('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: casas });
 }

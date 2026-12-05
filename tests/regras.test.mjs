@@ -36,3 +36,11 @@ const osm = { elements: [
 ] };
 assert.deepEqual(R.postosOsm(osm, -23.5, -47.45).map((p) => p.nome), ['Shell', 'Auto Posto Marechal (Ipiranga)']);
 console.log('ok localização');
+
+assert.equal(R.mascaraValor('1'), '0,01');
+assert.equal(R.mascaraValor('599'), '5,99');
+assert.equal(R.mascaraValor('5,999'), '59,99');
+assert.equal(R.mascaraValor('123456'), '1.234,56');
+assert.equal(R.mascaraValor('0,00'), '');
+assert.equal(R.num(R.mascaraValor('123456')), 1234.56);
+console.log('ok máscara');

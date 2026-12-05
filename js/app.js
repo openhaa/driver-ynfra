@@ -56,6 +56,28 @@ const campo = (rotulo, html) => `<label class="campo"><span>${rotulo}</span>${ht
 const selVeiculo = (sel) => E.veiculos.length
   ? campo('Veículo', `<select name="veiculo_id">${E.veiculos.filter((v) => v.ativo !== false || v.id === sel).map((v) => `<option value="${v.id}" ${v.id === sel ? 'selected' : ''}>${esc(v.nome)}</option>`).join('')}</select>`)
   : '';
+// Campos de valor: digita só números, os 2 últimos viram centavos (como no Nubank).
+document.addEventListener('input', (e) => {
+  const el = e.target; if (!el.matches?.('input[data-moeda]')) return;
+  el.value = R.mascaraValor(el.value); el.classList.remove('calculado');
+}, true);
+document.addEventListener('focusin', (e) => { const el = e.target; if (el.matches?.('input[data-moeda].calculado')) el.value = ''; });
+// Formas de pagamento: as padrão + as que já foram usadas + "Nova forma…".
+function pagamentosUsados(padrao) {
+  const usadas = [...E.abastecimentos, ...E.despesas, ...E.corridas].map((x) => x.pagamento).filter(Boolean);
+  return [...new Set([...padrao, ...usadas])];
+}
+function campoPagamento(padrao, sel) {
+  const lista = pagamentosUsados(padrao);
+  if (sel && !lista.includes(sel)) lista.push(sel);
+  return campo('Pagamento', `<select name="pagamento"><option value="">—</option>${opcoes(lista, sel)}<option value="__nova">+ Nova forma…</option></select>
+    <input name="pagamento_nova" placeholder="ex.: Crédito + Dinheiro" maxlength="40" hidden style="margin-top:8px">`);
+}
+function ligarPagamento(f) {
+  const s = f.pagamento, i = f.pagamento_nova; if (!s || !i) return;
+  s.addEventListener('change', () => { i.hidden = s.value !== '__nova'; if (!i.hidden) i.focus(); });
+}
+const pagamentoDe = (r) => (r.pagamento === '__nova' ? (r.pagamento_nova || '').trim() : r.pagamento) || null;
 const leForm = (f) => Object.fromEntries(new FormData(f).entries());
 
 // ---------- dados ----------
@@ -251,6 +273,7 @@ function rodape(x) {
 }
 function ligarRodape(d, t, x, montarRegistro) {
   $('#cancelar', d).onclick = fechar;
+  ligarPagamento($('form', d));
   $('#apagar', d)?.addEventListener('click', async () => {
     if (!await confirmar('Apagar lançamento?', 'Este lançamento será apagado e não dá para desfazer.', 'Apagar')) return;
     try { await D.excluir(TIPOS[t].tabela, x.id); await recarregar(); render(); aviso('Apagado'); } catch (e) { aviso(e.message, true); }
@@ -286,16 +309,16 @@ function formAbast(x = null) {
     ${campo('Odômetro (km)', `<input name="odometro" inputmode="numeric" placeholder="${odoAnt ? 'último: ' + odoAnt.toLocaleString('pt-BR') : 'km do painel'}" value="${x?.odometro ?? ''}">`)}
     <div class="dica" id="dica-odo"></div>
     <div class="grade-3">
-      ${campo('Preço/L', `<input name="preco_litro" inputmode="decimal" value="${x?.preco_litro != null ? R.dec(x.preco_litro, 3) : ''}">`)}
+      ${campo('Preço/L', `<input name="preco_litro" inputmode="numeric" data-moeda value="${x?.preco_litro != null ? R.dec(x.preco_litro, 2) : ''}">`)}
       ${campo('Litros', `<input name="litros" inputmode="decimal" value="${x?.litros != null ? R.dec(x.litros, 2) : ''}">`)}
-      ${campo('Total R$', `<input name="valor" inputmode="decimal" value="${x?.valor != null ? R.dec(x.valor, 2) : ''}">`)}
+      ${campo('Total R$', `<input name="valor" inputmode="numeric" data-moeda value="${x?.valor != null ? R.dec(x.valor, 2) : ''}">`)}
     </div>
     <div class="fraco">Preencha dois dos três; o terceiro é calculado.</div>
     <label class="chave"><span>Tanque cheio</span><input type="checkbox" name="tanque_cheio" ${x ? (x.tanque_cheio ? 'checked' : '') : 'checked'}></label>
     <label class="campo"><span>Posto</span><div class="com-botao"><input name="posto" list="postos" autocomplete="off" value="${esc(x?.posto || '')}"><button type="button" class="btn" id="localizar" aria-label="Achar o posto pela localização">${I.pino}</button></div><datalist id="postos">${postos.map((p) => `<option value="${esc(p)}">`).join('')}</datalist></label>
     <div class="dica" id="dica-posto"></div><div class="chips" id="sug-postos"></div>
-    <details class="mais" ${x?.pagamento || x?.obs ? 'open' : ''}><summary>Mais detalhes</summary><div class="pilha">
-      ${campo('Pagamento', `<select name="pagamento"><option value="">—</option>${opcoes(['Pix', 'Débito', 'Crédito', 'Dinheiro'], x?.pagamento)}</select>`)}
+    ${campoPagamento(['Pix', 'Débito', 'Crédito', 'Dinheiro', 'Crédito + Dinheiro'], x?.pagamento)}
+    <details class="mais" ${x?.obs ? 'open' : ''}><summary>Mais detalhes</summary><div class="pilha">
       ${campo('Observação', `<textarea name="obs">${esc(x?.obs || '')}</textarea>`)}
     </div></details>
     ${rodape(x)}</form>`, (d) => {
@@ -308,7 +331,7 @@ function formAbast(x = null) {
       if (ordem.length < 2) return;
       const base = Object.fromEntries(nomes.map((n) => [n, n === alvo ? null : f[n].value]));
       const c = R.completaAbastecimento(base);
-      f[alvo].value = c[alvo] == null ? '' : R.dec(c[alvo], alvo === 'valor' ? 2 : alvo === 'litros' ? 2 : 3);
+      f[alvo].value = c[alvo] == null ? '' : R.dec(c[alvo], 2);
       nomes.forEach((n) => f[n].classList.toggle('calculado', n === alvo));
     };
     nomes.forEach((n) => f[n].addEventListener('input', () => {
@@ -359,14 +382,14 @@ function formAbast(x = null) {
         const lidos = [];
         if (preenche('odometro', l.odometro != null ? Math.round(l.odometro) : null)) lidos.push('odômetro');
         // preço e litros primeiro; o total por último (assim o total lido prevalece)
-        if (preenche('preco_litro', l.preco_litro, 3)) lidos.push('preço');
+        if (preenche('preco_litro', l.preco_litro, 2)) lidos.push('preço');
         if (preenche('litros', l.litros, 2)) lidos.push('litros');
         if (preenche('valor', l.valor, 2)) lidos.push('total');
         if (l.combustivel) { const c = f.querySelector(`input[name=combustivel][value="${l.combustivel}"]`); if (c) { c.checked = true; lidos.push('combustível'); } }
         if (l.posto && preenche('posto', l.posto)) lidos.push('posto');
         if (l.data && /^\d{4}-\d{2}-\d{2}$/.test(l.data) && preenche('data', l.data)) lidos.push('data');
         if (l.hora && /^\d{2}:\d{2}$/.test(l.hora) && preenche('hora', l.hora)) lidos.push('hora');
-        if (l.pagamento && f.pagamento) { f.pagamento.value = l.pagamento; lidos.push('pagamento'); }
+        if (l.pagamento && f.pagamento && [...f.pagamento.options].some((o) => o.value === l.pagamento)) { f.pagamento.value = l.pagamento; lidos.push('pagamento'); }
         dicaFoto.textContent = (lidos.length ? 'Lido: ' + lidos.join(', ') + '. Confira antes de salvar.' : 'Não achei dados na foto.') + (l.observacao ? ' ' + l.observacao : '');
       } catch (e) { dicaFoto.textContent = e.message; }
       finally { d.querySelectorAll('.fotos .btn').forEach((b) => b.removeAttribute('aria-disabled')); }
@@ -379,7 +402,7 @@ function formAbast(x = null) {
         data: r.data, hora: r.hora || null, veiculo_id: r.veiculo_id || null, combustivel: r.combustivel,
         odometro: R.num(r.odometro) != null ? Math.round(R.num(r.odometro)) : null,
         preco_litro: c.preco_litro, litros: c.litros, valor: c.valor, tanque_cheio: !!r.tanque_cheio,
-        posto: r.posto?.trim() || null, pagamento: r.pagamento || null, obs: r.obs?.trim() || null,
+        posto: r.posto?.trim() || null, pagamento: pagamentoDe(r), obs: r.obs?.trim() || null,
         ...(local ? { lat: local.lat, lng: local.lng, precisao: local.precisao ?? null } : {}),
       };
     });
@@ -394,17 +417,17 @@ function formCorrida(x = {}) {
     ${campo('App', chips('app', R.APPS, appNome))}
     <div class="grade-2">${campo('Data', `<input type="date" name="data" required value="${x.data || R.hojeLocal()}">`)}${campo('Início', `<input type="time" name="inicio" required value="${x.inicio || R.horaLocal()}">`)}</div>
     <div class="grade-3">
-      ${campo('Ganho R$', `<input name="valor" inputmode="decimal" required value="${x.valor != null ? R.dec(x.valor, 2) : ''}">`)}
+      ${campo('Ganho R$', `<input name="valor" inputmode="numeric" data-moeda required value="${x.valor != null ? R.dec(x.valor, 2) : ''}">`)}
       ${campo('Km', `<input name="km" inputmode="decimal" value="${x.km != null ? R.dec(x.km, 1) : ''}">`)}
       ${campo('Minutos', `<input name="minutos" inputmode="numeric" value="${x.minutos ?? ''}">`)}
     </div>
     <div class="grade-2">
-      ${campo('Pagamento', `<select name="pagamento"><option value="">—</option>${opcoes(R.PAGAMENTOS, x.pagamento)}</select>`)}
-      ${campo('Gorjeta R$', `<input name="gorjeta" inputmode="decimal" value="${Number(x.gorjeta) ? R.dec(x.gorjeta, 2) : ''}">`)}
+      ${campoPagamento(R.PAGAMENTOS, x.pagamento)}
+      ${campo('Gorjeta R$', `<input name="gorjeta" inputmode="numeric" data-moeda value="${Number(x.gorjeta) ? R.dec(x.gorjeta, 2) : ''}">`)}
     </div>
     <div id="bloco-part">${campo('Cliente', `<input name="cliente" value="${esc(x.cliente || '')}">`)}</div>
     <details class="mais" ${x.pago_usuario || x.tipo || x.obs ? 'open' : ''}><summary>Mais detalhes</summary><div class="pilha">
-      ${campo('Pago pelo passageiro R$ (a taxa do app é a diferença)', `<input name="pago_usuario" inputmode="decimal" value="${x.pago_usuario != null ? R.dec(x.pago_usuario, 2) : ''}">`)}
+      ${campo('Pago pelo passageiro R$ (a taxa do app é a diferença)', `<input name="pago_usuario" inputmode="numeric" data-moeda value="${x.pago_usuario != null ? R.dec(x.pago_usuario, 2) : ''}">`)}
       ${campo('Categoria', `<input name="tipo" placeholder="Pop, Pop Expresso, Comfort…" value="${esc(x.tipo || '')}">`)}
       ${selVeiculo(vId)}
       ${campo('Observação', `<textarea name="obs">${esc(x.obs || '')}</textarea>`)}
@@ -420,7 +443,7 @@ function formCorrida(x = {}) {
       return {
         app: r.app, data: r.data, inicio: r.inicio, minutos: minutos != null ? Math.round(minutos) : null,
         fim: minutos != null ? R.somaHora(r.inicio, minutos) : null, km: R.num(r.km), valor,
-        gorjeta: R.num(r.gorjeta) || 0, pago_usuario: R.num(r.pago_usuario), pagamento: r.pagamento || null,
+        gorjeta: R.num(r.gorjeta) || 0, pago_usuario: R.num(r.pago_usuario), pagamento: pagamentoDe(r),
         cliente: r.app === 'Particular' ? (r.cliente?.trim() || null) : null, tipo: r.tipo?.trim() || null,
         veiculo_id: r.veiculo_id || vId || null, obs: r.obs?.trim() || null,
       };
@@ -432,7 +455,7 @@ function formDespesa(x = null) {
   const vId = x?.veiculo_id || veiculoPadrao();
   abrir(`<form class="pilha" novalidate><h2>${x ? 'Editar despesa' : 'Despesa'}</h2>
     ${campo('Tipo', chips('tipo', R.TIPOS_DESPESA, x?.tipo || 'Manutenção'))}
-    <div class="grade-2">${campo('Data', `<input type="date" name="data" required value="${x?.data || R.hojeLocal()}">`)}${campo('Valor R$', `<input name="valor" inputmode="decimal" required value="${x?.valor != null ? R.dec(x.valor, 2) : ''}">`)}</div>
+    <div class="grade-2">${campo('Data', `<input type="date" name="data" required value="${x?.data || R.hojeLocal()}">`)}${campo('Valor R$', `<input name="valor" inputmode="numeric" data-moeda required value="${x?.valor != null ? R.dec(x.valor, 2) : ''}">`)}</div>
     ${campo('Descrição', `<input name="descricao" placeholder="ex.: troca de pastilhas" value="${esc(x?.descricao || '')}">`)}
     <details class="mais" ${x?.odometro || x?.local ? 'open' : ''}><summary>Mais detalhes</summary><div class="pilha">
       ${selVeiculo(vId)}
