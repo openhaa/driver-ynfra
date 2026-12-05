@@ -23,7 +23,7 @@ const I = {
   pino: ic('<path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>'),
 };
 const ABAS = [['inicio', 'Início'], ['historico', 'Histórico'], ['ajustes', 'Ajustes']];
-const PAINEL_URL = 'https://claude.ai/artifact/L8bf9anDxMvUsBXY8XKdfy';
+const PAINEL_URL = 'painel/';
 const TIPOS = {
   abast: { tabela: 'abastecimentos', nome: 'Abastecimento', ic: I.bomba },
   corrida: { tabela: 'corridas', nome: 'Corrida', ic: I.carro },
@@ -100,7 +100,7 @@ function casca(conteudo) {
       ${conteudo}
     </main>
     <button class="fab" id="fab" aria-label="Novo lançamento">${I.mais}</button>
-    <nav class="abas">${ABAS.slice(0, 2).map(([k, n]) => `<a href="#${k}" class="${E.aba === k ? 'ativa' : ''}">${I[k]}<span>${n}</span></a>`).join('')}<a href="${PAINEL_URL}" target="_blank" rel="noopener">${I.painel}<span>Painel</span></a>${ABAS.slice(2).map(([k, n]) => `<a href="#${k}" class="${E.aba === k ? 'ativa' : ''}">${I[k]}<span>${n}</span></a>`).join('')}</nav>`;
+    <nav class="abas">${ABAS.slice(0, 2).map(([k, n]) => `<a href="#${k}" class="${E.aba === k ? 'ativa' : ''}">${I[k]}<span>${n}</span></a>`).join('')}<a href="${PAINEL_URL}">${I.painel}<span>Painel</span></a>${ABAS.slice(2).map(([k, n]) => `<a href="#${k}" class="${E.aba === k ? 'ativa' : ''}">${I[k]}<span>${n}</span></a>`).join('')}</nav>`;
   $('#fab').onclick = escolherNovo;
 }
 function render() {
@@ -530,6 +530,7 @@ async function iniciar() {
   try {
     E.usuario = await D.usuarioAtual();
     if (!E.usuario) return telaLogin();
+    if (new URLSearchParams(location.search).get('volta') === 'painel' && !D.modoLocal) return location.replace('painel/');
     await recarregar();
     render();
   } catch (e) {
