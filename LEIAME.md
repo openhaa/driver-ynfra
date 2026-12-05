@@ -16,3 +16,12 @@ Sem chaves em `config.js`, o site funciona em "modo local" (dados só no aparelh
 
 ## Testes
 `node tests/regras.test.mjs`
+
+## Leitura por foto (hodômetro, bomba, nota fiscal)
+O site manda a foto (reduzida) para a função `ler-foto` do Supabase, que pede ao Claude para ler os números.
+Ativar uma vez:
+1. Criar uma chave em https://platform.claude.com (Settings > API Keys). Custa centavos por foto.
+2. Supabase > **Edge Functions > Secrets**: adicionar `ANTHROPIC_API_KEY` com a chave.
+3. Supabase > **Edge Functions > Deploy a new function > Via Editor**: nome `ler-foto`, colar o conteúdo de
+   `supabase/functions/ler-foto/index.ts` e clicar em **Deploy**. Deixar "Verify JWT" ligado.
+A chave fica só no Supabase; nunca vai para o site nem para o GitHub.

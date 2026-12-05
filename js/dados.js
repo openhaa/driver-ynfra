@@ -107,3 +107,18 @@ export async function excluir(tabela, id) {
   const { error } = await comPrazo(sb.from(tabela).delete().eq('id', id));
   if (error) throw traduz(error);
 }
+
+// Lê uma foto (hodômetro, bomba ou nota fiscal) pela função "ler-foto" do Supabase.
+export async function lerFoto(tipo, base64, mediaType = 'image/jpeg') {
+  if (modoLocal) throw new Error('A leitura por foto só funciona com o site ligado ao banco.');
+  const { data, error } = await comPrazo(sb.functions.invoke('ler-foto', { body: { tipo, imagem: base64, media_type: mediaType } }), 60000,
+    'A leitura demorou demais. Tente de novo.');
+  if (error) {
+    let msg = error.message;
+    try { const corpo = await error.context?.json?.(); if (corpo?.erro) msg = corpo.erro; } catch { /* corpo sem JSON */ }
+    if (/Failed to send|Function not found|404/i.test(msg)) msg = 'A leitura por foto ainda não foi ativada no Supabase.';
+    throw new Error(msg);
+  }
+  if (data?.erro) throw new Error(data.erro);
+  return data.leitura;
+}

@@ -18,6 +18,7 @@ const I = {
   pessoa: ic('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>'),
   chave: ic('<path d="M14.7 6.3a4 4 0 1 0 3 3L21 6l-3-3-3.3 3.3z"/><path d="M9.5 14.5 3 21"/><path d="M6 18l2 2"/>'),
   mais: ic('<path d="M12 5v14M5 12h14"/>'),
+  camera: ic('<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>'),
   pino: ic('<path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>'),
 };
 const ABAS = [['inicio', 'Início'], ['historico', 'Histórico'], ['ajustes', 'Ajustes']];
@@ -210,6 +211,20 @@ async function buscaPostosOsm(lat, lng, raio = 300) {
   throw new Error('Mapa indisponível');
 }
 
+// ---------- fotos ----------
+// Reduz a foto (no máximo 1600 px) antes de enviar: mais rápido e mais barato.
+async function preparaFoto(arquivo) {
+  const url = URL.createObjectURL(arquivo);
+  try {
+    const img = await new Promise((ok, erro) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => erro(new Error('Não consegui abrir a foto.')); i.src = url; });
+    const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', 0.85).split(',')[1];
+  } finally { URL.revokeObjectURL(url); }
+}
+const FOTOS = [['hodometro', 'Hodômetro'], ['bomba', 'Bomba'], ['nota', 'Nota fiscal']];
+
 // ---------- formulários ----------
 function escolherNovo() {
   abrir(`<h2>Novo lançamento</h2><div class="atalhos" style="margin:0">
@@ -266,6 +281,7 @@ function formAbast(x = null) {
   abrir(`<form class="pilha" novalidate><h2>${x ? 'Editar abastecimento' : 'Abastecimento'}</h2>
     <div class="grade-2">${campo('Data', `<input type="date" name="data" required value="${x?.data || R.hojeLocal()}">`)}${campo('Hora', `<input type="time" name="hora" value="${x?.hora || R.horaLocal()}">`)}</div>
     ${selVeiculo(vId)}
+    <div class="fotos"><span>Preencher por foto</span><div class="fotos-bts">${FOTOS.map(([k, n]) => `<label class="btn pequeno">${I.camera}${n}<input type="file" accept="image/*" capture="environment" data-foto="${k}" hidden></label>`).join('')}</div><div class="dica" id="dica-foto"></div></div>
     ${campo('Combustível', chips('combustivel', R.COMBUSTIVEIS, R.COMBUSTIVEIS.includes(comb) ? comb : 'Etanol'))}
     ${campo('Odômetro (km)', `<input name="odometro" inputmode="numeric" placeholder="${odoAnt ? 'último: ' + odoAnt.toLocaleString('pt-BR') : 'km do painel'}" value="${x?.odometro ?? ''}">`)}
     <div class="dica" id="dica-odo"></div>
@@ -326,6 +342,35 @@ function formAbast(x = null) {
       }
     };
     $('#localizar', d).onclick = () => localizar(false);
+    const dicaFoto = $('#dica-foto', d);
+    const preenche = (nome, valor, casas) => {
+      if (valor == null || valor === '') return false;
+      const el = f[nome]; if (!el) return false;
+      el.value = casas != null ? R.dec(valor, casas) : String(valor);
+      el.classList.add('lido'); el.dispatchEvent(new Event('input', { bubbles: true }));
+      return true;
+    };
+    d.querySelectorAll('input[data-foto]').forEach((inp) => inp.addEventListener('change', async () => {
+      const arq = inp.files?.[0]; inp.value = ''; if (!arq) return;
+      dicaFoto.textContent = 'Lendo a foto…';
+      d.querySelectorAll('.fotos .btn').forEach((b) => b.setAttribute('aria-disabled', 'true'));
+      try {
+        const l = await D.lerFoto(inp.dataset.foto, await preparaFoto(arq));
+        const lidos = [];
+        if (preenche('odometro', l.odometro != null ? Math.round(l.odometro) : null)) lidos.push('odômetro');
+        // preço e litros primeiro; o total por último (assim o total lido prevalece)
+        if (preenche('preco_litro', l.preco_litro, 3)) lidos.push('preço');
+        if (preenche('litros', l.litros, 2)) lidos.push('litros');
+        if (preenche('valor', l.valor, 2)) lidos.push('total');
+        if (l.combustivel) { const c = f.querySelector(`input[name=combustivel][value="${l.combustivel}"]`); if (c) { c.checked = true; lidos.push('combustível'); } }
+        if (l.posto && preenche('posto', l.posto)) lidos.push('posto');
+        if (l.data && /^\d{4}-\d{2}-\d{2}$/.test(l.data) && preenche('data', l.data)) lidos.push('data');
+        if (l.hora && /^\d{2}:\d{2}$/.test(l.hora) && preenche('hora', l.hora)) lidos.push('hora');
+        if (l.pagamento && f.pagamento) { f.pagamento.value = l.pagamento; lidos.push('pagamento'); }
+        dicaFoto.textContent = (lidos.length ? 'Lido: ' + lidos.join(', ') + '. Confira antes de salvar.' : 'Não achei dados na foto.') + (l.observacao ? ' ' + l.observacao : '');
+      } catch (e) { dicaFoto.textContent = e.message; }
+      finally { d.querySelectorAll('.fotos .btn').forEach((b) => b.removeAttribute('aria-disabled')); }
+    }));
     if (!x) localizar(true);
     ligarRodape(d, 'abast', x, (r) => {
       const c = R.completaAbastecimento(r);

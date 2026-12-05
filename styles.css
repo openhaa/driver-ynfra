@@ -171,3 +171,12 @@ dialog .acoes .esq { margin-right: auto; }
 .com-botao .btn { min-width: 46px; padding: 0 12px; color: var(--ciano); }
 #sug-postos { margin-top: -4px; }
 #sug-postos .btn { font-weight: 500; color: var(--texto-2); }
+
+.fotos { border: 1px dashed rgba(0, 229, 255, .35); border-radius: 14px; padding: 10px 12px; background: rgba(0, 229, 255, .04); }
+.fotos > span { display: block; font-size: .8rem; color: var(--texto-2); margin-bottom: 8px; }
+.fotos-bts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.fotos-bts .btn { font-size: .82rem; padding: 6px 4px; gap: 4px; flex-direction: column; min-height: 58px; }
+.fotos-bts .btn svg { width: 20px; height: 20px; color: var(--ciano); }
+.fotos-bts .btn[aria-disabled=true] { opacity: .5; pointer-events: none; }
+.fotos .dica { margin-top: 6px; }
+input.lido { border-color: var(--ciano); box-shadow: 0 0 0 2px rgba(0, 229, 255, .18); }
