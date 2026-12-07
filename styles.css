@@ -284,3 +284,9 @@ input.lido { border-color: var(--ciano); box-shadow: 0 0 0 2px rgba(0, 229, 255,
 :root[data-tema="claro"] body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: var(--topo); background: #0b0a14; z-index: 30; }
 @media (prefers-color-scheme: light) { :root[data-tema="auto"] body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: var(--topo); background: #0b0a14; z-index: 30; } }
 dialog h2:focus { outline: none; }
+
+.sel-print label { display: flex; gap: 10px; align-items: center; width: 100%; cursor: pointer; }
+.sel-print input { width: 22px; min-height: 22px; height: 22px; flex: none; accent-color: var(--azul); }
+.lista li.sel-print { grid-template-columns: 1fr; }
+#lista-print .btn { margin-top: 10px; }
+label.btn[aria-disabled=true] { opacity: .5; pointer-events: none; }

@@ -197,7 +197,7 @@ function telaInicio() {
     ${!E.veiculos.length ? `<div class="faixa">Cadastre seu carro em <a href="#ajustes">Ajustes</a> para separar os lançamentos por veículo.</div>` : ''}
     <div class="atalhos">
       ${eletricoPadrao() ? `<button class="atalho principal-a c-azul" data-novo="abast">${I.raio}<b>Recarregar</b><small>kWh, valor e km</small></button>` : `<button class="atalho principal-a c-azul" data-novo="abast">${I.bomba}<b>Abastecer</b><small>combustível, litros e km</small></button>`}
-      <button class="atalho c-violeta" data-novo="corrida" data-app="99">${I.carro}<b>Corrida 99</b><small>ganho, km e minutos</small></button>
+      <button class="atalho c-violeta" data-novo="corrida" data-app="99">${I.carro}<b>Corrida 99</b><small>ou Lalamove, iFood · por print</small></button>
       <button class="atalho c-ciano" data-novo="corrida" data-app="Particular">${I.pessoa}<b>Particular</b><small>cliente e pagamento</small></button>
       <button class="atalho c-amarelo" data-novo="despesa">${I.chave}<b>Despesa</b><small>óleo, pneu, lavagem…</small></button>
     </div>
@@ -344,6 +344,24 @@ async function preparaFoto(arquivo) {
   } finally { URL.revokeObjectURL(url); }
 }
 const FOTOS = [['hodometro', 'Hodômetro'], ['bomba', 'Bomba'], ['nota', 'Nota fiscal']];
+// Print de tela comprido (rolado): corta em pedaços legíveis em vez de encolher tudo.
+async function preparaPrint(arquivo) {
+  const url = URL.createObjectURL(arquivo);
+  try {
+    const img = await new Promise((ok, erro) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => erro(new Error('Não consegui abrir o print.')); i.src = url; });
+    const W = img.naturalWidth, H = img.naturalHeight;
+    const w = Math.min(1000, W), k = w / W, alto = Math.round(w * 1.9), sobra = 60;
+    const partes = [];
+    for (let y = 0; y < H * k; y += alto - sobra) {
+      const h = Math.min(alto, Math.round(H * k - y));
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      c.getContext('2d').drawImage(img, 0, y / k, W, h / k, 0, 0, w, h);
+      partes.push({ data: c.toDataURL('image/jpeg', 0.8).split(',')[1], media_type: 'image/jpeg' });
+      if (y + h >= H * k) break;
+    }
+    return partes;
+  } finally { URL.revokeObjectURL(url); }
+}
 
 // ---------- formulários ----------
 function escolherNovo() {
@@ -714,6 +732,7 @@ function formCorrida(x = {}) {
   const vId = x.veiculo_id || veiculoPadrao();
   abrir(`<form class="pilha" novalidate><h2>${editando ? 'Editar corrida' : appNome === 'Particular' ? 'Corrida particular' : 'Corrida ' + esc(appNome)}</h2>
     ${campo('App', chips('app', R.APPS, appNome))}
+    ${editando ? '' : `<div class="fotos" id="bloco-print"><span>Preencher pelo print do app (pode escolher vários)</span><label class="btn pequeno largo">${I.camera} Escolher prints<input type="file" accept="image/*" multiple data-print hidden></label><div class="dica" id="dica-print"></div><div id="lista-print"></div></div>`}
     <div class="grade-2">${campo('Data', `<input type="date" name="data" required value="${x.data || R.hojeLocal()}">`)}${campo('Início', `<input type="time" name="inicio" required value="${x.inicio || R.horaLocal()}">`)}</div>
     <div class="grade-3">
       ${campo('Ganho R$', `<input name="valor" inputmode="numeric" data-moeda required value="${x.valor != null ? R.dec(x.valor, 2) : ''}">`)}
@@ -733,7 +752,61 @@ function formCorrida(x = {}) {
     </div></details>
     ${rodape(editando ? x : null)}</form>`, (d) => {
     const f = $('form', d);
-    const ajusta = () => { $('#bloco-part', d).hidden = f.app.value !== 'Particular'; };
+    const ajusta = () => { if (!editando) $('h2', d).textContent = f.app.value === 'Particular' ? 'Corrida particular' : f.app.value === 'iFood' || f.app.value === 'Lalamove' ? 'Entrega ' + f.app.value : 'Corrida ' + f.app.value; $('#bloco-part', d).hidden = f.app.value !== 'Particular'; if ($('#bloco-print', d)) $('#bloco-print', d).hidden = f.app.value === 'Particular'; };
+    // ----- leitura de prints -----
+    const inpPrint = d.querySelector('input[data-print]');
+    const dicaP = $('#dica-print', d), listaP = $('#lista-print', d);
+    const pagValido = (p) => (p && [...f.pagamento.options].some((o) => o.value === p) ? p : null);
+    const montaCorrida = (c, appNome) => {
+      const minutos = c.minutos ?? (c.inicio && c.fim ? ((R.num(c.fim.slice(0, 2)) * 60 + R.num(c.fim.slice(3))) - (R.num(c.inicio.slice(0, 2)) * 60 + R.num(c.inicio.slice(3))) + 1440) % 1440 : null);
+      return {
+        app: appNome, data: c.data, inicio: c.inicio, minutos: minutos != null ? Math.round(minutos) : null,
+        fim: c.fim || (minutos != null ? R.somaHora(c.inicio, minutos) : null), km: c.km ?? null, valor: c.valor,
+        gorjeta: c.gorjeta || 0, pago_usuario: c.pago_usuario ?? null, pagamento: c.pagamento || 'Pelo app', tipo: c.categoria || null,
+        veiculo_id: f.veiculo_id?.value || vId || null, obs: 'lido do print',
+      };
+    };
+    const jaLancada = (c, appNome) => E.corridas.some((z) => z.app === appNome && z.data === c.data && String(z.inicio).slice(0, 5) === c.inicio);
+    inpPrint?.addEventListener('change', async () => {
+      const arqs = [...(inpPrint.files || [])]; inpPrint.value = ''; if (!arqs.length) return;
+      const appNome = f.app.value;
+      listaP.innerHTML = ''; dicaP.textContent = `Lendo ${arqs.length === 1 ? 'o print' : arqs.length + ' prints'}… pode levar até um minuto.`;
+      inpPrint.closest('label').setAttribute('aria-disabled', 'true');
+      try {
+        const partes = (await Promise.all(arqs.map(preparaPrint))).flat();
+        if (partes.length > 20) throw new Error('Prints demais de uma vez. Escolha menos prints.');
+        const l = await D.lerPrints(appNome, partes, R.hojeLocal());
+        const cs = (l.corridas || []).filter((c) => c.data && /^\d{2}:\d{2}$/.test(c.inicio || '') && c.valor != null);
+        if (!cs.length) { dicaP.textContent = 'Não achei corridas no print.' + (l.observacao ? ' ' + l.observacao : ''); return; }
+        if (cs.length === 1) {
+          const c = cs[0];
+          f.data.value = c.data; f.inicio.value = c.inicio;
+          f.valor.value = R.dec(c.valor, 2);
+          if (c.km != null) f.km.value = R.dec(c.km, 1);
+          const m = montaCorrida(c, appNome).minutos; if (m != null) f.minutos.value = m;
+          if (c.gorjeta) f.gorjeta.value = R.dec(c.gorjeta, 2);
+          if (c.pago_usuario != null) f.pago_usuario.value = R.dec(c.pago_usuario, 2);
+          if (c.categoria) f.tipo.value = c.categoria;
+          const pg = pagValido(c.pagamento); if (pg) f.pagamento.value = pg;
+          ['data', 'inicio', 'valor', 'km', 'minutos'].forEach((n) => f[n].value && f[n].classList.add('lido'));
+          dicaP.textContent = (jaLancada(c, appNome) ? 'Atenção: já existe corrida desse app nesse dia e hora. ' : 'Lido. ') + 'Confira antes de salvar.' + (l.observacao ? ' ' + l.observacao : '');
+          return;
+        }
+        dicaP.textContent = `Achei ${cs.length} corridas. Desmarque as que não quer lançar.` + (l.observacao ? ' ' + l.observacao : '');
+        listaP.innerHTML = `<ul class="lista">${cs.map((c, i) => { const ja = jaLancada(c, appNome); return `<li class="sel-print"><label><input type="checkbox" data-i="${i}" ${ja ? '' : 'checked'}><span><b>${esc(dataCurta(c.data))} ${esc(c.inicio)}</b> · ${R.reais(c.valor)}${c.km != null ? ' · ' + R.dec(c.km, 1) + ' km' : ''}${c.minutos != null ? ' · ' + Math.round(c.minutos) + ' min' : ''}${ja ? ' · <em>já lançada</em>' : ''}</span></label></li>`; }).join('')}</ul>
+          <button type="button" class="btn primario largo" id="lancar-varias">Lançar as marcadas</button>`;
+        $('#lancar-varias', d).onclick = async (ev) => {
+          const marcadas = [...listaP.querySelectorAll('input[data-i]:checked')].map((i) => cs[+i.dataset.i]);
+          if (!marcadas.length) return aviso('Nenhuma corrida marcada.', true);
+          ev.target.disabled = true;
+          try {
+            for (const c of marcadas) await D.salvar('corridas', montaCorrida(c, appNome));
+            fechar(); await recarregar(); render(); aviso(`${marcadas.length} ${marcadas.length === 1 ? 'corrida lançada' : 'corridas lançadas'}`);
+          } catch (e) { aviso(e.message, true); ev.target.disabled = false; }
+        };
+      } catch (e) { dicaP.textContent = e.message; }
+      finally { inpPrint.closest('label').removeAttribute('aria-disabled'); }
+    });
     f.querySelectorAll('input[name=app]').forEach((i) => i.addEventListener('change', ajusta)); ajusta();
     ligarRodape(d, 'corrida', editando ? x : null, (r) => {
       const valor = R.num(r.valor);

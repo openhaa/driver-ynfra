@@ -1,5 +1,6 @@
 // Edge Function "ler-foto": lê a foto do hodômetro, da bomba ou da nota fiscal
 // e devolve os dados do abastecimento em JSON.
+// Com tipo "corrida", lê prints da tela de ganhos (99, Lalamove, iFood...) e devolve a lista de corridas.
 // Segredo necessário (Edge Functions > Secrets): ANTHROPIC_API_KEY.
 // SUPABASE_URL e SUPABASE_ANON_KEY já existem em toda Edge Function.
 import Anthropic from "npm:@anthropic-ai/sdk";
@@ -29,6 +30,22 @@ const Leitura = z.object({
   observacao: z.string().nullable().describe("algo que a pessoa deve conferir, em uma frase curta"),
 });
 
+const Corridas = z.object({
+  corridas: z.array(z.object({
+    data: z.string().nullable().describe("data AAAA-MM-DD"),
+    inicio: z.string().nullable().describe("hora de início/aceite HH:MM"),
+    fim: z.string().nullable().describe("hora de fim HH:MM"),
+    minutos: z.number().nullable().describe("duração em minutos"),
+    km: z.number().nullable().describe("distância percorrida em km"),
+    valor: z.number().nullable().describe("quanto o motorista/entregador ganhou em R$ (sem a gorjeta)"),
+    gorjeta: z.number().nullable().describe("gorjeta em R$, se aparecer"),
+    pago_usuario: z.number().nullable().describe("quanto o passageiro/cliente pagou em R$, se aparecer"),
+    categoria: z.string().nullable().describe("categoria do serviço (ex.: Pop, Comfort, Moto, Carro, Entrega)"),
+    pagamento: z.string().nullable().describe("forma de pagamento, se aparecer (ex.: Dinheiro, Pix, Cartão, Pelo app)"),
+  })),
+  observacao: z.string().nullable().describe("algo que a pessoa deve conferir, em uma frase curta"),
+});
+
 const PEDIDOS: Record<string, string> = {
   hodometro: "Foto do painel do carro. Leia o hodômetro total (km), não o parcial/trip. Os demais campos ficam null.",
   bomba: "Foto do visor da bomba de combustível. Leia litros, preço por litro e valor total (R$). Se houver o tipo de combustível na bomba, informe. Os demais campos ficam null.",
@@ -50,7 +67,33 @@ Deno.serve(async (req) => {
     const { data: membro, error: e1 } = await sb.rpc("eh_membro");
     if (e1 || !membro) return resp({ erro: "Usuário sem permissão." }, 403);
 
-    const { tipo, imagem, media_type } = await req.json();
+    const corpo = await req.json();
+    if (corpo.tipo === "corrida") {
+      const imgs = Array.isArray(corpo.imagens) ? corpo.imagens : [];
+      const total = imgs.reduce((s: number, i: { data?: string }) => s + String(i?.data || "").length, 0);
+      if (!imgs.length || imgs.length > 20 || total > 25_000_000) return resp({ erro: "Prints inválidos (no máximo 20 partes)." }, 400);
+      const app = String(corpo.app || "app de corridas").slice(0, 30);
+      const hoje = /^\d{4}-\d{2}-\d{2}$/.test(corpo.hoje || "") ? corpo.hoje : new Date().toISOString().slice(0, 10);
+      const r = await anthropic.messages.parse({
+        model: "claude-opus-5-5",
+        max_tokens: 8000,
+        output_config: { effort: "low", format: zodOutputFormat(Corridas) },
+        system: "Você extrai corridas e entregas de prints de apps de motorista/entregador no Brasil (99, Uber, Lalamove, iFood Entregadores). " +
+          "Números em formato brasileiro (1.234,56) viram 1234.56. Se um valor não estiver legível, use null em vez de adivinhar.",
+        messages: [{
+          role: "user",
+          content: [
+            ...imgs.map((i: { data: string; media_type?: string }) => ({ type: "image" as const, source: { type: "base64" as const, media_type: (i.media_type || "image/jpeg") as "image/jpeg", data: i.data } })),
+            { type: "text", text: `Prints do app ${app}, em ordem. Podem ser pedaços da mesma tela rolada ou vários prints seguidos da mesma corrida: ` +
+              `partes repetidas NÃO são corridas novas. Liste cada corrida/entrega individual uma única vez. Ignore totais do dia ou da semana, saldos e promoções sem corrida. ` +
+              `Hoje é ${hoje}: se o print não mostrar o ano, use o deste ano (ou do ano passado se a data ficaria no futuro); "hoje"/"ontem" contam a partir dessa data.` },
+          ],
+        }],
+      });
+      if (r.stop_reason === "refusal" || !r.parsed_output) return resp({ erro: "Não consegui ler os prints. Tente prints mais nítidos." }, 422);
+      return resp({ leitura: r.parsed_output });
+    }
+    const { tipo, imagem, media_type } = corpo;
     if (!PEDIDOS[tipo] || typeof imagem !== "string" || imagem.length > 6_000_000) return resp({ erro: "Foto inválida." }, 400);
 
     const r = await anthropic.messages.parse({
