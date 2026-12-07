@@ -3,6 +3,19 @@ export const COMBUSTIVEIS = ['Gasolina comum', 'Gasolina aditivada', 'Etanol', '
 export const TIPOS_DESPESA = ['Troca de óleo', 'Manutenção', 'Pneus', 'Freios', 'Lavagem', 'Estacionamento', 'Pedágio', 'Multa', 'Seguro', 'IPVA / licenciamento', 'Parcela', 'Outro'];
 export const APPS = ['99', 'Particular', 'Uber', 'Lalamove'];
 export const PAGAMENTOS = ['Pix', 'Dinheiro', 'Cartão', 'Pelo app', 'Crédito + Dinheiro'];
+export const ELETRICO = 'Elétrico';
+export const MOTORES = ['Flex', 'Gasolina', 'Diesel', 'Híbrido', 'Híbrido plug-in', 'Elétrico'];
+export const recarrega = (motor) => motor === 'Híbrido plug-in' || motor === 'Elétrico';  // tem tomada
+export const ehEletrico = (combustivel) => combustivel === ELETRICO;
+// Agrupa nomes parecidos: "Gas. Aditivada" e "Gasolina comum" contam como gasolina.
+export const tipoComb = (c) => {
+  const t = String(c || '').toLowerCase();
+  if (t.startsWith('el')) return 'eletrico';
+  if (/etanol|[áa]lcool/.test(t)) return 'etanol';
+  if (t.startsWith('gas')) return 'gasolina';
+  return t || null;
+};
+export const unidadeConsumo = (c) => (ehEletrico(c) ? 'km/kWh' : 'km/L');
 
 const r2 = (n) => Math.round(n * 100) / 100;
 const r3 = (n) => Math.round(n * 1000) / 1000;
@@ -22,26 +35,82 @@ export function completaAbastecimento({ preco_litro, litros, valor }) {
 }
 
 // km/L: do último tanque cheio até o próximo tanque cheio, somando os litros dos abastecimentos no meio.
-// Retorna um mapa id -> {km, litros, kml} para os abastecimentos com tanque cheio que fecham um trecho.
+// Recargas (Elétrico) formam uma conta separada: km/kWh, da última carga completa até a próxima.
+// Retorna um mapa id -> {km, litros, kml, tipo} para os abastecimentos que fecham um trecho.
+// "tipo" é o combustível do trecho (etanol, gasolina...) ou null quando houve mistura.
 export function consumos(abastecimentos) {
   const por = {};
   const lista = [...abastecimentos].filter((a) => a.odometro != null)
     .sort((a, b) => (a.odometro - b.odometro) || String(a.data + (a.hora || '')).localeCompare(b.data + (b.hora || '')));
-  const porVeiculo = {};
-  for (const a of lista) (porVeiculo[a.veiculo_id || '-'] ||= []).push(a);
-  for (const vs of Object.values(porVeiculo)) {
-    let ini = null, litros = 0;
+  const grupos = {};
+  for (const a of lista) (grupos[(a.veiculo_id || '-') + (ehEletrico(a.combustivel) ? ':e' : ':c')] ||= []).push(a);
+  for (const vs of Object.values(grupos)) {
+    let ini = null, litros = 0, tipos = new Set();
     for (const a of vs) {
-      if (ini == null) { if (a.tanque_cheio) { ini = a; litros = 0; } continue; }
-      litros += num(a.litros) || 0;
+      if (ini == null) { if (a.tanque_cheio) { ini = a; litros = 0; tipos = new Set(); } continue; }
+      litros += num(a.litros) || 0; tipos.add(tipoComb(a.combustivel));
       if (a.tanque_cheio) {
         const km = a.odometro - ini.odometro;
-        if (km > 0 && litros > 0) por[a.id] = { km, litros: r2(litros), kml: r2(km / litros) };
-        ini = a; litros = 0;
+        if (km > 0 && litros > 0) por[a.id] = { km, litros: r2(litros), kml: r2(km / litros), tipo: tipos.size === 1 ? [...tipos][0] : null };
+        ini = a; litros = 0; tipos = new Set();
       }
     }
   }
   return por;
+}
+
+// Rendimento médio (km/L) de etanol e gasolina de um veículo, a partir dos trechos de tanque cheio.
+// Usa os últimos "dias" quando há pelo menos 2 trechos; senão, todo o histórico.
+export function rendimentos(abastecimentos, veiculoId, hoje, dias = 180) {
+  const cons = consumos(abastecimentos);
+  const lim = new Date(new Date(hoje + 'T12:00').getTime() - dias * 864e5).toISOString().slice(0, 10);
+  const segs = {};
+  for (const a of abastecimentos) {
+    const c = cons[a.id];
+    if (!c || !c.tipo || (veiculoId && a.veiculo_id !== veiculoId)) continue;
+    if (c.kml < 2 || c.kml > 25) continue;  // descarta lançamento errado
+    (segs[c.tipo] ||= []).push({ ...c, data: a.data });
+  }
+  const out = {};
+  for (const [tipo, l] of Object.entries(segs)) {
+    const recentes = l.filter((s) => s.data >= lim);
+    const usa = recentes.length >= 2 ? recentes : l;
+    const km = usa.reduce((s, x) => s + x.km, 0), lt = usa.reduce((s, x) => s + x.litros, 0);
+    out[tipo] = { kml: r2(km / lt), trechos: usa.length, recente: usa === recentes };
+  }
+  return out;
+}
+
+// Último preço por litro pago de cada tipo (etanol, gasolina) nos últimos "dias".
+export function ultimosPrecos(abastecimentos, hoje, dias = 30) {
+  const lim = new Date(new Date(hoje + 'T12:00').getTime() - dias * 864e5).toISOString().slice(0, 10);
+  const out = {};
+  const ord = [...abastecimentos].sort((a, b) => String(b.data + (b.hora || '')).localeCompare(a.data + (a.hora || '')));
+  for (const a of ord) {
+    const t = tipoComb(a.combustivel); const p = num(a.preco_litro);
+    if (!p || a.data < lim || out[t]) continue;
+    out[t] = { preco: p, data: a.data };
+  }
+  return out;
+}
+
+// Qual compensa: compara o custo por km (preço ÷ km/L) de etanol e gasolina.
+// Sem consumo próprio de um dos dois, usa a regra de que o etanol rende cerca de 70% da gasolina.
+export function indicarCombustivel(precoEtanol, precoGasolina, rend = {}) {
+  const pe = num(precoEtanol), pg = num(precoGasolina);
+  if (!pe || !pg) return null;
+  let ke = rend.etanol?.kml, kg = rend.gasolina?.kml, base = 'seu consumo';
+  if (ke && !kg) { kg = r2(ke / 0.7); base = 'seu consumo de etanol e a regra dos 70%'; }
+  else if (kg && !ke) { ke = r2(kg * 0.7); base = 'seu consumo de gasolina e a regra dos 70%'; }
+  else if (!ke && !kg) { ke = 0.7; kg = 1; base = 'regra dos 70%'; }
+  const ce = pe / ke, cg = pg / kg;
+  const melhor = ce <= cg ? 'etanol' : 'gasolina';
+  return {
+    melhor, base, proprio: base === 'seu consumo',
+    kml: { etanol: ke, gasolina: kg }, custoKm: base === 'regra dos 70%' ? null : { etanol: r3(ce), gasolina: r3(cg) },
+    economia: Math.round((1 - Math.min(ce, cg) / Math.max(ce, cg)) * 100),
+    limite: r2(ke / kg),  // etanol compensa até esta fração do preço da gasolina
+  };
 }
 
 export const hojeLocal = (d = new Date()) => {
@@ -66,7 +135,8 @@ export function resumoMes(mes, { corridas = [], abastecimentos = [], despesas = 
     ganhos: soma(c, (x) => (num(x.valor) || 0) + (num(x.gorjeta) || 0)),
     km_corridas: soma(c, (x) => x.km),
     combustivel: soma(a, (x) => x.valor),
-    litros: soma(a, (x) => x.litros),
+    litros: soma(a.filter((x) => !ehEletrico(x.combustivel)), (x) => x.litros),
+    kwh: soma(a.filter((x) => ehEletrico(x.combustivel)), (x) => x.litros),
     abastecimentos: a.length,
     despesas: soma(d, (x) => x.valor),
   };
@@ -98,6 +168,65 @@ export function postoConhecido(abastecimentos, lat, lng, raio = 250) {
   }
   return melhor;
 }
+
+// Postos cadastrados perto de um ponto, do mais perto ao mais longe.
+export function postosPerto(postos, lat, lng, raio = 400) {
+  return postos.filter((p) => p.lat != null && p.lng != null)
+    .map((p) => ({ nome: p.nome, id: p.id, distancia: distanciaM(lat, lng, Number(p.lat), Number(p.lng)), cadastrado: true }))
+    .filter((p) => p.distancia <= raio).sort((a, b) => a.distancia - b.distancia);
+}
+
+// Postos que só existem no histórico (nome digitado), com a posição média quando houver.
+export function postosDoHistorico(abastecimentos, postos = []) {
+  const ja = new Set(postos.map((p) => p.nome.toLowerCase()));
+  const m = {};
+  for (const a of abastecimentos) {
+    const n = (a.posto || '').trim(); if (!n || ja.has(n.toLowerCase()) || ehEletrico(a.combustivel)) continue;
+    const k = n.toLowerCase(); const x = (m[k] ||= { nome: n, vezes: 0, lat: 0, lng: 0, pontos: 0, ultima: '' });
+    x.vezes++; if (a.data > x.ultima) x.ultima = a.data;
+    if (a.lat != null && a.lng != null && (a.precisao == null || a.precisao <= 150)) { x.lat += Number(a.lat); x.lng += Number(a.lng); x.pontos++; }
+  }
+  return Object.values(m).map((x) => ({ nome: x.nome, vezes: x.vezes, ultima: x.ultima, lat: x.pontos ? +(x.lat / x.pontos).toFixed(6) : null, lng: x.pontos ? +(x.lng / x.pontos).toFixed(6) : null }))
+    .sort((a, b) => b.ultima.localeCompare(a.ultima));
+}
+
+// Lista de lugares do Nominatim (busca "[fuel]") no mesmo formato.
+export function postosNominatim(json, lat, lng) {
+  return (Array.isArray(json) ? json : []).map((e) => ({ nome: (e.name || '').trim(), distancia: distanciaM(lat, lng, Number(e.lat), Number(e.lon)) }))
+    .filter((p) => p.nome).sort((a, b) => a.distancia - b.distancia);
+}
+
+// Junta listas de postos sem repetir nomes (a primeira lista tem prioridade).
+export function juntaPostos(...listas) {
+  const vistos = new Set(), out = [];
+  for (const l of listas) for (const p of l || []) {
+    const k = p.nome.toLowerCase(); if (vistos.has(k)) continue; vistos.add(k); out.push(p);
+  }
+  return out;
+}
+
+// Endereço curto a partir do "address" do Nominatim (reverse).
+export function enderecoCurto(a = {}) {
+  const rua = [a.road || a.pedestrian || a.highway, a.house_number].filter(Boolean).join(', ');
+  return [rua, a.suburb || a.neighbourhood, a.city || a.town || a.village, a.state_code || a.state].filter(Boolean).join(' · ');
+}
+
+// Dados de um CNPJ (BrasilAPI ou CNPJ.ws) no formato do cadastro de postos.
+export function postoDoCnpj(j) {
+  if (!j) return null;
+  const e = j.estabelecimento || j;
+  const rua = [[e.descricao_tipo_de_logradouro || e.tipo_logradouro, e.logradouro].filter(Boolean).join(' '), e.numero].filter(Boolean).join(', ');
+  const cidade = typeof e.cidade === 'object' ? e.cidade?.nome : (e.municipio || e.cidade);
+  const uf = typeof e.estado === 'object' ? e.estado?.sigla : (e.uf || e.estado);
+  return {
+    cnpj: String(e.cnpj || j.cnpj || '').replace(/\D/g, '') || null,
+    razao_social: j.razao_social || null,
+    nome_fantasia: e.nome_fantasia || j.nome_fantasia || null,
+    endereco: [rua, e.bairro, [cidade, uf].filter(Boolean).join('/')].filter(Boolean).join(' · ') || null,
+  };
+}
+export const soDigitos = (s) => String(s || '').replace(/\D/g, '');
+export const formataCnpj = (s) => { const d = soDigitos(s); return d.length === 14 ? d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') : s || ''; };
 
 // Converte a resposta do OpenStreetMap (Overpass) em lista de postos, do mais perto ao mais longe.
 export function postosOsm(json, lat, lng) {

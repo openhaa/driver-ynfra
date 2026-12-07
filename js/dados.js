@@ -10,7 +10,7 @@ if (!modoLocal) {
   });
 }
 
-export const TABELAS = ['veiculos', 'abastecimentos', 'despesas', 'corridas'];
+export const TABELAS = ['veiculos', 'abastecimentos', 'despesas', 'corridas', 'postos'];
 const novoId = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2));
 
 const CHAVE = 'driver-ynfra-v1';
@@ -56,7 +56,7 @@ export function aoMudarSessao(fn) { if (sb) sb.auth.onAuthStateChange((ev, s) =>
 
 const hhmm = (t) => (t ? String(t).slice(0, 5) : null);
 export async function carregarTudo() {
-  if (modoLocal) return lerLocal();
+  if (modoLocal) return { ...lerLocal(), postosAtivo: true };
   const rs = await comPrazo(Promise.all([
     sb.from('veiculos').select('*').order('nome'),
     sb.from('abastecimentos').select('*').order('data').order('odometro'),
@@ -65,7 +65,10 @@ export async function carregarTudo() {
   ]));
   for (const r of rs) if (r.error) throw traduz(r.error);
   const [v, a, d, c] = rs.map((r) => r.data);
+  // Cadastro de postos (banco/004). Enquanto o SQL não roda, o site funciona sem ele.
+  const p = await comPrazo(sb.from('postos').select('*').order('nome')).catch((e) => ({ error: e }));
   return {
+    postos: p.error ? [] : p.data, postosAtivo: !p.error,
     veiculos: v,
     abastecimentos: a.map((x) => ({ ...x, hora: hhmm(x.hora) })),
     despesas: d,
@@ -87,19 +90,45 @@ export async function salvar(tabela, registro) {
     lista.push(novo); gravarLocal(d); return novo;
   }
   const r = { ...registro };
+  // Banco ainda sem alguma coluna nova (ex.: lat, posto_id, motor): grava sem ela.
+  const tenta = async (op) => {
+    for (let i = 0; i < 8; i++) {
+      const res = await comPrazo(op());
+      const col = colunaFaltando(res.error);
+      if (!col || !(col in r)) return res;
+      delete r[col];
+    }
+    return comPrazo(op());
+  };
   if (r.id) {
     r.atualizado_em = agora;
-    const { data, error } = await comPrazo(sb.from(tabela).update(r).eq('id', r.id).select().single());
+    const { data, error } = await tenta(() => sb.from(tabela).update(r).eq('id', r.id).select().single());
     if (error) throw traduz(error); return data;
   }
   delete r.id;
-  let { data, error } = await comPrazo(sb.from(tabela).insert(r).select().single());
-  // Banco ainda sem as colunas de localização: grava sem elas.
-  if (error && /lat|lng|precisao/.test(error.message || '') && /column/i.test(error.message || '')) {
-    delete r.lat; delete r.lng; delete r.precisao;
-    ({ data, error } = await comPrazo(sb.from(tabela).insert(r).select().single()));
-  }
+  const { data, error } = await tenta(() => sb.from(tabela).insert(r).select().single());
   if (error) throw traduz(error); return data;
+}
+function colunaFaltando(e) {
+  const m = String(e?.message || '');
+  return (m.match(/Could not find the '(\w+)' column/) || m.match(/column "?(\w+)"? of relation .* does not exist/) || m.match(/column \w+\.(\w+) does not exist/) || [])[1] || null;
+}
+
+// Dados públicos de um CNPJ (razão social, nome fantasia, endereço). Grátis, sem chave.
+export async function buscarCnpj(cnpj) {
+  const d = String(cnpj || '').replace(/\D/g, '');
+  if (d.length !== 14) throw new Error('O CNPJ tem 14 números.');
+  const fontes = [`https://brasilapi.com.br/api/cnpj/v1/${d}`, `https://publica.cnpj.ws/cnpj/${d}`];
+  let ultimo = null;
+  for (const url of fontes) {
+    try {
+      const r = await comPrazo(fetch(url), 10000);
+      if (r.status === 404) { ultimo = new Error('CNPJ não encontrado na Receita.'); continue; }
+      if (r.ok) return await r.json();
+      ultimo = new Error('Consulta de CNPJ indisponível agora.');
+    } catch { ultimo = new Error('Consulta de CNPJ indisponível agora.'); }
+  }
+  throw ultimo;
 }
 
 export async function excluir(tabela, id) {

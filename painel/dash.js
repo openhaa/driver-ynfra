@@ -80,8 +80,8 @@
     const odos = new Set(arquivo('abastecimentos').map((a) => a.odometro).filter(Boolean));
     return bruto.abastecimentos.filter((a) => a.fonte !== 'drivvo' && !(a.odometro && odos.has(a.odometro))).map((a) => ({
       id: a.id, data: a.data, veiculo: nomeCarro(a.veiculo_id), motorista: quem(a.criado_por), combustivel: comb(a.combustivel, COMB_PAINEL),
-      valor: +a.valor || 0, litros: +a.litros || 0, odometro: a.odometro || null, cheio: a.tanque_cheio === false ? 'nao' : 'sim',
-      posto: a.posto || null, pagamento: a.pagamento || null, obs: a.obs || null,
+      valor: +a.valor || 0, litros: a.combustivel === 'Elétrico' ? 0 : (+a.litros || 0), odometro: a.odometro || null, cheio: a.tanque_cheio === false ? 'nao' : 'sim',
+      posto: a.posto || null, pagamento: a.pagamento || null, obs: a.combustivel === 'Elétrico' ? ['Recarga ' + (+a.litros || 0) + ' kWh', a.obs].filter(Boolean).join(' · ') : (a.obs || null),
     }));
   };
   fontes.frota_despesas = () => {

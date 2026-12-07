@@ -5,7 +5,7 @@ const $ = (s, el = document) => el.querySelector(s);
 const app = $('#app');
 const dlg = $('#dialogo');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const E = { usuario: null, veiculos: [], abastecimentos: [], despesas: [], corridas: [], aba: 'inicio', filtroTipo: 'tudo', filtroMes: R.mesDe(R.hojeLocal()) };
+const E = { usuario: null, veiculos: [], abastecimentos: [], despesas: [], corridas: [], postos: [], postosAtivo: false, aba: 'inicio', filtroTipo: 'tudo', filtroMes: R.mesDe(R.hojeLocal()) };
 
 // ---------- ícones ----------
 const ic = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -21,6 +21,9 @@ const I = {
   painel: ic('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'),
   camera: ic('<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>'),
   pino: ic('<path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>'),
+  sol: ic('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'),
+  lua: ic('<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>'),
+  raio: ic('<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>'),
 };
 const ABAS = [['inicio', 'Início'], ['historico', 'Histórico'], ['ajustes', 'Ajustes']];
 const PAINEL_URL = 'painel/';
@@ -36,8 +39,29 @@ function aviso(msg, erro = false) {
   const a = $('#aviso'); a.textContent = msg; a.className = 'visivel' + (erro ? ' erro' : '');
   clearTimeout(tAviso); tAviso = setTimeout(() => { a.className = ''; }, erro ? 4500 : 2600);
 }
-function abrir(html, montar) { dlg.innerHTML = html; if (!dlg.open) dlg.showModal(); montar?.(dlg); }
+// Foco no título ao abrir: assim o teclado do iPhone não sobe sozinho.
+const focoTitulo = (d) => { const h = d.querySelector('h2'); if (h) { h.tabIndex = -1; h.autofocus = true; } };
+function abrir(html, montar) { dlg.innerHTML = html; focoTitulo(dlg); if (!dlg.open) dlg.showModal(); montar?.(dlg); }
 const fechar = () => dlg.open && dlg.close();
+// Segunda janela, por cima da primeira (ex.: cadastrar um posto sem perder o abastecimento).
+let dlg2 = null;
+function abrir2(html, montar) {
+  if (!dlg2) { dlg2 = document.createElement('dialog'); dlg2.id = 'dialogo2'; document.body.append(dlg2); }
+  dlg2.innerHTML = html; focoTitulo(dlg2); if (!dlg2.open) dlg2.showModal(); montar?.(dlg2);
+}
+const fechar2 = () => dlg2?.open && dlg2.close();
+
+// ---------- tema claro / escuro ----------
+const TEMAS = [['escuro', 'Escuro'], ['claro', 'Claro (sol forte)'], ['auto', 'Automático (igual ao iPhone)']];
+function temaSalvo() { try { return localStorage.getItem('driver-tema') || 'escuro'; } catch { return 'escuro'; } }
+const temaClaro = (t = temaSalvo()) => t === 'claro' || (t === 'auto' && matchMedia('(prefers-color-scheme: light)').matches);
+function aplicaTema(t = temaSalvo()) {
+  document.documentElement.dataset.tema = t;
+  try { localStorage.setItem('driver-tema', t); } catch { /* aba privada */ }
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', temaClaro(t) ? '#f4f3f8' : '#0b0a14');
+}
+aplicaTema();
+matchMedia('(prefers-color-scheme: light)').addEventListener?.('change', () => { if (temaSalvo() === 'auto') { aplicaTema('auto'); if (E.usuario) render(); } });
 dlg.addEventListener('click', (e) => { if (e.target === dlg) fechar(); });
 function confirmar(titulo, texto, rotulo = 'Confirmar') {
   return new Promise((ok) => {
@@ -52,6 +76,7 @@ const nomeDia = (iso) => new Date(iso + 'T12:00').toLocaleDateString('pt-BR', { 
 const nomeMes = (m) => new Date(m + '-15T12:00').toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
 const veiculoNome = (id) => E.veiculos.find((v) => v.id === id)?.nome || '';
 const veiculoPadrao = () => (E.veiculos.find((v) => v.ativo !== false) || {}).id || null;
+const eletricoPadrao = () => E.veiculos.find((v) => v.id === veiculoPadrao())?.motor === 'Elétrico';
 const opcoes = (lista, sel) => lista.map((x) => `<option ${x === sel ? 'selected' : ''}>${esc(x)}</option>`).join('');
 const chips = (nome, lista, sel) => `<div class="chips">${lista.map((x) => `<label><input type="radio" name="${nome}" value="${esc(x)}" ${x === sel ? 'checked' : ''}><span>${esc(x)}</span></label>`).join('')}</div>`;
 const campo = (rotulo, html) => `<label class="campo"><span>${rotulo}</span>${html}</label>`;
@@ -96,12 +121,13 @@ function todosItens() {
 function casca(conteudo) {
   const email = E.usuario?.email || '';
   app.innerHTML = `<main class="principal">
-      <header class="topo"><div class="marca"><img src="assets/marca.png" alt=""><h1 class="wordmark"><img src="assets/wordmark.png" alt="driver"><small>CONTROLE DE ABASTECIMENTO</small></h1></div><div class="usuario">${D.modoLocal ? '<span class="selo">modo local</span>' : esc(email)}</div></header>
+      <header class="topo"><div class="marca"><img src="assets/marca.png" alt=""><h1 class="wordmark"><img src="assets/wordmark.png" alt="driver"><small>CONTROLE DE ABASTECIMENTO</small></h1></div><div class="topo-dir"><div class="usuario">${D.modoLocal ? '<span class="selo">modo local</span>' : esc(email)}</div><button class="tema-bt" id="tema-bt" aria-label="${temaClaro() ? 'Usar tema escuro' : 'Usar tema claro (sol forte)'}">${temaClaro() ? I.lua : I.sol}</button></div></header>
       ${conteudo}
     </main>
     <button class="fab" id="fab" aria-label="Novo lançamento">${I.mais}</button>
     <nav class="abas">${ABAS.slice(0, 2).map(([k, n]) => `<a href="#${k}" class="${E.aba === k ? 'ativa' : ''}">${I[k]}<span>${n}</span></a>`).join('')}<a href="${PAINEL_URL}">${I.painel}<span>Painel</span></a>${ABAS.slice(2).map(([k, n]) => `<a href="#${k}" class="${E.aba === k ? 'ativa' : ''}">${I[k]}<span>${n}</span></a>`).join('')}</nav>`;
   $('#fab').onclick = escolherNovo;
+  $('#tema-bt').onclick = () => { aplicaTema(temaClaro() ? 'escuro' : 'claro'); render(); };
 }
 function render() {
   const aba = (location.hash.slice(1) || 'inicio').split('/')[0];
@@ -115,9 +141,10 @@ function itemHtml(it) {
   const x = it.x;
   let t = '', o = '', sub = '';
   if (it.t === 'abast') {
-    t = `${x.combustivel}${x.litros ? ' · ' + R.dec(x.litros, 2) + ' L' : ''}`;
-    o = [x.posto, x.odometro ? x.odometro.toLocaleString('pt-BR') + ' km' : '', x.tanque_cheio ? 'cheio' : 'parcial', quem(x)].filter(Boolean).join(' · ');
-    const c = consumosCache()[x.id]; if (c) sub = R.dec(c.kml, 1) + ' km/L';
+    const el = R.ehEletrico(x.combustivel);
+    t = el ? `Recarga${x.litros ? ' · ' + R.dec(x.litros, 1) + ' kWh' : ''}` : `${x.combustivel}${x.litros ? ' · ' + R.dec(x.litros, 2) + ' L' : ''}`;
+    o = [x.posto, x.odometro ? x.odometro.toLocaleString('pt-BR') + ' km' : '', x.tanque_cheio ? (el ? '100%' : 'cheio') : 'parcial', quem(x)].filter(Boolean).join(' · ');
+    const c = consumosCache()[x.id]; if (c) sub = R.dec(c.kml, 1) + ' ' + R.unidadeConsumo(x.combustivel);
   } else if (it.t === 'corrida') {
     t = `${x.app}${x.tipo ? ' ' + x.tipo : ''} · ${x.inicio}`;
     o = [x.km != null ? R.dec(x.km, 1) + ' km' : '', x.minutos ? x.minutos + ' min' : '', x.cliente, x.pagamento].filter(Boolean).join(' · ');
@@ -127,7 +154,8 @@ function itemHtml(it) {
   }
   const cls = it.t === 'abast' ? 'abast' : it.t === 'corrida' ? 'corrida' : 'despesa';
   const sinal = it.t === 'corrida' ? '+' : '−';
-  return `<li data-t="${it.t}" data-id="${x.id}"><div class="ic ${cls}">${TIPOS[it.t].ic}</div>
+  const icone = it.t === 'abast' && R.ehEletrico(x.combustivel) ? I.raio : TIPOS[it.t].ic;
+  return `<li data-t="${it.t}" data-id="${x.id}"><div class="ic ${cls}">${icone}</div>
     <div class="det"><div class="t">${esc(t)}</div><div class="o">${esc(o) || '&nbsp;'}</div></div>
     <div class="tot">${sinal} ${R.reais(it.valor)}${sub ? `<small>${esc(sub)}</small>` : ''}</div></li>`;
 }
@@ -168,7 +196,7 @@ function telaInicio() {
   casca(`
     ${!E.veiculos.length ? `<div class="faixa">Cadastre seu carro em <a href="#ajustes">Ajustes</a> para separar os lançamentos por veículo.</div>` : ''}
     <div class="atalhos">
-      <button class="atalho principal-a c-azul" data-novo="abast">${I.bomba}<b>Abastecer</b><small>combustível, litros e km</small></button>
+      ${eletricoPadrao() ? `<button class="atalho principal-a c-azul" data-novo="abast">${I.raio}<b>Recarregar</b><small>kWh, valor e km</small></button>` : `<button class="atalho principal-a c-azul" data-novo="abast">${I.bomba}<b>Abastecer</b><small>combustível, litros e km</small></button>`}
       <button class="atalho c-violeta" data-novo="corrida" data-app="99">${I.carro}<b>Corrida 99</b><small>ganho, km e minutos</small></button>
       <button class="atalho c-ciano" data-novo="corrida" data-app="Particular">${I.pessoa}<b>Particular</b><small>cliente e pagamento</small></button>
       <button class="atalho c-amarelo" data-novo="despesa">${I.chave}<b>Despesa</b><small>óleo, pneu, lavagem…</small></button>
@@ -176,10 +204,10 @@ function telaInicio() {
     <section class="cartao">
       <h3>${esc(nomeMes(mes))}</h3>
       <div class="grade-2 resumo-4">
-        <div class="metrica"><div class="rotulo">Combustível</div><div class="valor">${R.reais(res.combustivel)}</div><div class="sub">${res.abastecimentos} abastec. · ${R.dec(res.litros, 1)} L</div></div>
+        <div class="metrica"><div class="rotulo">Combustível</div><div class="valor">${R.reais(res.combustivel)}</div><div class="sub">${res.abastecimentos} abastec. · ${R.dec(res.litros, 1)} L${res.kwh ? ' · ' + R.dec(res.kwh, 0) + ' kWh' : ''}</div></div>
         <div class="metrica"><div class="rotulo">Despesas</div><div class="valor">${R.reais(res.despesas)}</div><div class="sub">manutenção e outros</div></div>
         <div class="metrica"><div class="rotulo">Corridas lançadas</div><div class="valor">${R.reais(res.ganhos)}</div><div class="sub">${res.corridas} ${res.corridas === 1 ? 'corrida' : 'corridas'} (99 e particular)</div></div>
-        <div class="metrica"><div class="rotulo">Último consumo</div><div class="valor">${ultimoKml ? R.dec(cons[ultimoKml.id].kml, 1) + ' km/L' : '—'}</div><div class="sub">${odo ? 'odômetro ' + odo.toLocaleString('pt-BR') + ' km' : 'informe o odômetro'}</div></div>
+        <div class="metrica"><div class="rotulo">Último consumo</div><div class="valor">${ultimoKml ? R.dec(cons[ultimoKml.id].kml, 1) + ' ' + R.unidadeConsumo(ultimoKml.combustivel) : '—'}</div><div class="sub">${odo ? 'odômetro ' + odo.toLocaleString('pt-BR') + ' km' : 'informe o odômetro'}</div></div>
       </div>
     </section>
     <section class="cartao"><div class="linha"><h3>Últimos lançamentos</h3><a class="btn pequeno fantasma" href="#historico">Ver tudo</a></div>${listaAgrupada(ultimos)}</section>`);
@@ -205,9 +233,22 @@ function telaHistorico() {
 }
 
 function telaAjustes() {
+  const tema = temaSalvo();
+  const usos = (nome) => E.abastecimentos.filter((a) => (a.posto || '').toLowerCase() === nome.toLowerCase()).length;
+  const soHist = R.postosDoHistorico(E.abastecimentos, E.postos);
   casca(`
     <section class="cartao"><div class="linha"><h2>Veículos</h2><button class="btn pequeno" id="novo-veiculo">${I.mais} Adicionar</button></div>
-      ${E.veiculos.length ? `<ul class="lista">${E.veiculos.map((v) => `<li data-v="${v.id}"><div class="ic abast">${I.carro}</div><div class="det"><div class="t">${esc(v.nome)}</div><div class="o">${esc([v.placa, v.combustivel_padrao, v.ativo === false ? 'inativo' : ''].filter(Boolean).join(' · ')) || '&nbsp;'}</div></div><div></div></li>`).join('')}</ul>` : '<p class="vazio">Nenhum veículo cadastrado.</p>'}
+      ${E.veiculos.length ? `<ul class="lista">${E.veiculos.map((v) => `<li data-v="${v.id}"><div class="ic abast">${v.motor === 'Elétrico' ? I.raio : I.carro}</div><div class="det"><div class="t">${esc(v.nome)}</div><div class="o">${esc([v.placa, v.motor && v.motor !== 'Flex' ? v.motor : '', v.motor === 'Elétrico' ? '' : v.combustivel_padrao, v.ativo === false ? 'inativo' : ''].filter(Boolean).join(' · ')) || '&nbsp;'}</div></div><div></div></li>`).join('')}</ul>` : '<p class="vazio">Nenhum veículo cadastrado.</p>'}
+    </section>
+    <section class="cartao pilha"><h2>Aparência</h2>
+      <p class="mudo">No sol forte, o tema claro fica mais fácil de ler. Também dá para trocar pelo botão de sol/lua no topo.</p>
+      ${chips('tema', TEMAS.map(([, n]) => n), (TEMAS.find(([k]) => k === tema) || TEMAS[0])[1])}
+    </section>
+    <section class="cartao"><div class="linha"><h2>Postos</h2>${E.postosAtivo ? `<button class="btn pequeno" id="novo-posto">${I.mais} Adicionar</button>` : ''}</div>
+      ${E.postosAtivo ? '' : '<div class="faixa">Para cadastrar postos, rode o arquivo <b>banco/004-postos-e-eletricos.sql</b> no SQL Editor do Supabase.</div>'}
+      ${E.postos.length ? `<ul class="lista">${E.postos.map((p) => `<li data-posto="${p.id}"><div class="ic abast">${I.bomba}</div><div class="det"><div class="t">${esc(p.nome)}</div><div class="o">${esc([p.razao_social && p.razao_social !== p.nome ? p.razao_social : '', p.endereco, p.lat == null ? 'sem local no mapa' : ''].filter(Boolean).join(' · ')) || '&nbsp;'}</div></div><div class="tot"><small>${usos(p.nome)}×</small></div></li>`).join('')}</ul>` : ''}
+      ${soHist.length ? `<div class="dia-sep">Só no histórico (toque para cadastrar)</div><ul class="lista">${soHist.map((p, i) => `<li data-hist="${i}"><div class="ic">${I.bomba}</div><div class="det"><div class="t">${esc(p.nome)}</div><div class="o">${p.vezes}× · último em ${esc(dataCurta(p.ultima))}${p.lat != null ? ' · com local' : ''}</div></div><div></div></li>`).join('')}</ul>` : ''}
+      ${!E.postos.length && !soHist.length ? '<p class="vazio">Nenhum posto ainda.</p>' : ''}
     </section>
     <section class="cartao pilha"><h2>Conta</h2>
       <p class="mudo">${D.modoLocal ? 'Modo local: os dados ficam só neste aparelho até o site ser ligado ao banco.' : 'Entrou como ' + esc(E.usuario?.email)}</p>
@@ -218,21 +259,76 @@ function telaAjustes() {
     </section>`);
   $('#novo-veiculo').onclick = () => formVeiculo();
   app.querySelectorAll('[data-v]').forEach((li) => { li.onclick = () => formVeiculo(E.veiculos.find((v) => v.id === li.dataset.v)); });
+  app.querySelectorAll('input[name=tema]').forEach((i) => i.addEventListener('change', () => { aplicaTema(TEMAS.find(([, n]) => n === i.value)[0]); render(); }));
+  $('#novo-posto')?.addEventListener('click', () => formPosto());
+  app.querySelectorAll('[data-posto]').forEach((li) => { li.onclick = () => formPosto(E.postos.find((p) => p.id === li.dataset.posto)); });
+  app.querySelectorAll('[data-hist]').forEach((li) => {
+    li.onclick = () => {
+      const h = soHist[+li.dataset.hist];
+      if (!E.postosAtivo) return aviso('Rode o SQL 004 no Supabase para cadastrar postos.', true);
+      formPosto({ nome: h.nome, lat: h.lat, lng: h.lng });
+    };
+  });
   $('#sair')?.addEventListener('click', async () => { await D.sair(); location.reload(); });
   $('#trocar-senha')?.addEventListener('click', formSenha);
 }
 
 // ---------- postos pelo mapa (OpenStreetMap, gratuito, sem chave) ----------
-const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
-async function buscaPostosOsm(lat, lng, raio = 300) {
-  const q = `[out:json][timeout:10];(node(around:${raio},${lat},${lng})[amenity=fuel];way(around:${raio},${lat},${lng})[amenity=fuel];);out center tags;`;
-  for (const url of OVERPASS) {
-    try {
-      const r = await D.comPrazo(fetch(url + '?data=' + encodeURIComponent(q)), 9000);
-      if (r.ok) return R.postosOsm(await r.json(), lat, lng);
-    } catch { /* tenta o próximo */ }
-  }
-  throw new Error('Mapa indisponível');
+// Duas fontes ao mesmo tempo: Overpass (às vezes fica lotado) e Nominatim. Vale a que responder.
+const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
+async function buscaOverpass(lat, lng, amenity, raio) {
+  const q = `[out:json][timeout:8];(node(around:${raio},${lat},${lng})[amenity=${amenity}];way(around:${raio},${lat},${lng})[amenity=${amenity}];);out center tags;`;
+  return Promise.any(OVERPASS.map(async (url) => {
+    const r = await D.comPrazo(fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }), 9000);
+    if (!r.ok) throw new Error('Overpass ' + r.status);
+    return R.postosOsm(await r.json(), lat, lng);
+  }));
+}
+async function buscaNominatim(lat, lng, amenity, raio) {
+  const d = raio / 111000 * 1.3;
+  const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=15&bounded=1&q=${encodeURIComponent('[' + amenity + ']')}&viewbox=${lng - d},${lat + d},${lng + d},${lat - d}&accept-language=pt-BR`;
+  const r = await D.comPrazo(fetch(url), 9000);
+  if (!r.ok) throw new Error('Nominatim ' + r.status);
+  return R.postosNominatim(await r.json(), lat, lng).filter((p) => p.distancia <= raio * 1.5);
+}
+async function buscaPostosOsm(lat, lng, amenity = 'fuel', raio = 400) {
+  const rs = await Promise.allSettled([buscaOverpass(lat, lng, amenity, raio), buscaNominatim(lat, lng, amenity, raio)]);
+  if (rs.every((x) => x.status === 'rejected')) throw new Error('Mapa indisponível');
+  return R.juntaPostos(...rs.map((x) => (x.status === 'fulfilled' ? x.value : []))).sort((a, b) => a.distancia - b.distancia);
+}
+async function enderecoDoPonto(lat, lng) {
+  const r = await D.comPrazo(fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&accept-language=pt-BR&lat=${lat}&lon=${lng}`), 6000);
+  if (!r.ok) throw new Error('Endereço indisponível');
+  const j = await r.json();
+  return R.enderecoCurto(j.address) || j.display_name || null;
+}
+const pegaGps = () => new Promise((ok, erro) => {
+  if (!navigator.geolocation) return erro(Object.assign(new Error('Este aparelho não informa a localização.'), { code: 0 }));
+  navigator.geolocation.getCurrentPosition((p) => ok({ lat: p.coords.latitude, lng: p.coords.longitude, precisao: Math.round(p.coords.accuracy) }), erro,
+    { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 });
+});
+const erroGps = (e) => (e?.code === 1 ? 'Localização negada. Libere em Ajustes › Privacidade › Serviços de Localização › Safari.' : e?.code === 0 ? e.message : 'Não foi possível achar a localização.');
+
+// Garante que o posto escolhido está no cadastro; aprende a posição dele quando ainda não tem.
+async function garantirPosto(nome, local, extra) {
+  if (!E.postosAtivo || !nome) return null;
+  try {
+    const k = nome.toLowerCase(), cnpj = R.soDigitos(extra?.cnpj);
+    let p = E.postos.find((x) => x.nome.toLowerCase() === k) || (cnpj ? E.postos.find((x) => R.soDigitos(x.cnpj) === cnpj) : null);
+    const bom = local && local.lat != null && (local.precisao == null || local.precisao <= 150);
+    if (p) {
+      const upd = {};
+      if (p.lat == null && bom) Object.assign(upd, { lat: local.lat, lng: local.lng });
+      if (extra) for (const c of ['cnpj', 'razao_social', 'nome_fantasia', 'endereco']) if (!p[c] && extra[c]) upd[c] = extra[c];
+      if (Object.keys(upd).length) p = await D.salvar('postos', { id: p.id, ...upd });
+      return p.id;
+    }
+    const novoP = { nome, ...(bom ? { lat: local.lat, lng: local.lng } : {}), ...(extra || {}) };
+    if (bom && !novoP.endereco) novoP.endereco = await enderecoDoPonto(local.lat, local.lng).catch(() => null);
+    p = await D.salvar('postos', novoP);
+    E.postos.push(p);
+    return p.id;
+  } catch (e) { console.warn('posto', e); return null; }
 }
 
 // ---------- fotos ----------
@@ -284,47 +380,83 @@ function ligarRodape(d, t, x, montarRegistro) {
     ev.preventDefault();
     const btn = $('#salvar', d); btn.disabled = true;
     try {
-      const reg = montarRegistro(leForm(ev.target));
+      const reg = await montarRegistro(leForm(ev.target));
       if (!reg) { btn.disabled = false; return; }
       if (x?.id) reg.id = x.id;
       const salvo = await D.salvar(TIPOS[t].tabela, reg);
       fechar(); await recarregar(); render();
       let msg = x?.id ? 'Alterado' : 'Salvo';
-      if (t === 'abast') { const c = consumosCache()[salvo.id]; if (c) msg += ` · ${R.dec(c.kml, 1)} km/L`; }
+      if (t === 'abast') { const c = consumosCache()[salvo.id]; if (c) msg += ` · ${R.dec(c.kml, 1)} ${R.unidadeConsumo(salvo.combustivel)}`; }
       aviso(msg);
     } catch (e) { console.error(e); aviso(e.message || 'Não foi possível salvar.', true); btn.disabled = false; }
   };
 }
 
-function formAbast(x = null) {
-  const vId = x?.veiculo_id || veiculoPadrao();
+// Preços digitados na hora (valem só para o dia) para comparar etanol e gasolina.
+function precosDoDia() {
+  try { const p = JSON.parse(localStorage.getItem('driver-precos') || '{}'); return p.data === R.hojeLocal() ? p : {}; } catch { return {}; }
+}
+function guardaPreco(tipo, valor) {
+  try { const p = precosDoDia(); p.data = R.hojeLocal(); p[tipo] = valor; localStorage.setItem('driver-precos', JSON.stringify(p)); } catch { /* sem espaço */ }
+}
+
+function formAbast(x = null, op = {}) {
+  const vId = op.vId || x?.veiculo_id || veiculoPadrao();
   const v = E.veiculos.find((k) => k.id === vId);
-  const ultimo = [...E.abastecimentos].reverse().find((a) => !vId || a.veiculo_id === vId);
-  const comb = x?.combustivel || ultimo?.combustivel || v?.combustivel_padrao || 'Etanol';
-  const postos = [...new Set(E.abastecimentos.map((a) => a.posto).filter(Boolean))].sort();
+  const motor = v?.motor || 'Flex';
+  const soEletrico = motor === 'Elétrico';
+  const podeTrocar = !x && R.recarrega(motor) && !soEletrico;
+  const rec = (op.modo || (x ? (R.ehEletrico(x.combustivel) ? 'recarga' : 'comb') : (soEletrico ? 'recarga' : 'comb'))) === 'recarga';
+  const doTipo = E.abastecimentos.filter((a) => R.ehEletrico(a.combustivel) === rec);
+  const ultimo = [...doTipo].reverse().find((a) => !vId || a.veiculo_id === vId);
+  const comb = rec ? R.ELETRICO : (x?.combustivel || ultimo?.combustivel || v?.combustivel_padrao || 'Etanol');
+  const nomesPostos = [...new Set([...(rec ? ['Casa'] : E.postos.map((p) => p.nome)), ...doTipo.map((a) => a.posto).filter(Boolean)])].sort();
   const odoAnt = R.ultimoOdometro(vId, E.abastecimentos.filter((a) => a.id !== x?.id), E.despesas);
-  abrir(`<form class="pilha" novalidate><h2>${x ? 'Editar abastecimento' : 'Abastecimento'}</h2>
-    <div class="grade-2">${campo('Data', `<input type="date" name="data" required value="${x?.data || R.hojeLocal()}">`)}${campo('Hora', `<input type="time" name="hora" value="${x?.hora || R.horaLocal()}">`)}</div>
+  const fotos = rec ? FOTOS.filter(([k]) => k !== 'bomba') : FOTOS;
+  const titulo = x ? (rec ? 'Editar recarga' : 'Editar abastecimento') : (rec ? 'Recarga' : 'Abastecimento');
+  // Combustível indicado: preço de hoje (digitado) ou o último pago, e o km/L do próprio carro.
+  const hoje = R.hojeLocal();
+  const ultPrecos = R.ultimosPrecos(E.abastecimentos, hoje, 120);
+  const pd = precosDoDia();
+  const precoIni = (t) => pd[t] ?? (ultPrecos[t] ? R.dec(ultPrecos[t].preco, 2) : '');
+  let rend = R.rendimentos(E.abastecimentos, vId, hoje);
+  if (!rend.etanol && !rend.gasolina) rend = R.rendimentos(E.abastecimentos, null, hoje);
+  const mostraIndica = !rec && !x && motor !== 'Diesel' && motor !== 'Gasolina';
+  abrir(`<form class="pilha" novalidate><h2>${titulo}</h2>
+    ${podeTrocar ? `<div class="seg"><button type="button" data-modo="comb" class="${rec ? '' : 'ativo'}">${I.bomba} Combustível</button><button type="button" data-modo="recarga" class="${rec ? 'ativo' : ''}">${I.raio} Recarga</button></div>` : ''}
+    ${mostraIndica ? `<div class="indica" id="indica">
+      <div class="indica-topo"><span>Combustível indicado</span><b id="ind-res">—</b></div>
+      <div class="grade-2">${campo('Etanol na bomba R$/L', `<input name="pr_etanol" inputmode="numeric" data-moeda value="${esc(precoIni('etanol'))}">`)}${campo('Gasolina na bomba R$/L', `<input name="pr_gasolina" inputmode="numeric" data-moeda value="${esc(precoIni('gasolina'))}">`)}</div>
+      <div class="fraco" id="ind-det"></div>
+      <button type="button" class="btn pequeno" id="ind-usar" hidden></button>
+    </div>` : ''}
+    <div class="grade-2">${campo('Data', `<input type="date" name="data" required value="${x?.data || hoje}">`)}${campo('Hora', `<input type="time" name="hora" value="${x?.hora || R.horaLocal()}">`)}</div>
     ${selVeiculo(vId)}
-    <div class="fotos"><span>Preencher por foto</span><div class="fotos-bts">${FOTOS.map(([k, n]) => `<label class="btn pequeno">${I.camera}${n}<input type="file" accept="image/*" capture="environment" data-foto="${k}" hidden></label>`).join('')}</div><div class="dica" id="dica-foto"></div></div>
-    ${campo('Combustível', chips('combustivel', R.COMBUSTIVEIS, R.COMBUSTIVEIS.includes(comb) ? comb : 'Etanol'))}
+    <div class="fotos"><span>Preencher por foto</span><div class="fotos-bts" style="grid-template-columns:repeat(${fotos.length},1fr)">${fotos.map(([k, n]) => `<label class="btn pequeno">${I.camera}${n}<input type="file" accept="image/*" capture="environment" data-foto="${k}" hidden></label>`).join('')}</div><div class="dica" id="dica-foto"></div></div>
+    ${rec ? `<input type="hidden" name="combustivel" value="${R.ELETRICO}">` : campo('Combustível', chips('combustivel', R.COMBUSTIVEIS, R.COMBUSTIVEIS.includes(comb) ? comb : 'Etanol'))}
     ${campo('Odômetro (km)', `<input name="odometro" inputmode="numeric" placeholder="${odoAnt ? 'último: ' + odoAnt.toLocaleString('pt-BR') : 'km do painel'}" value="${x?.odometro ?? ''}">`)}
     <div class="dica" id="dica-odo"></div>
     <div class="grade-3">
-      ${campo('Preço/L', `<input name="preco_litro" inputmode="numeric" data-moeda value="${x?.preco_litro != null ? R.dec(x.preco_litro, 2) : ''}">`)}
-      ${campo('Litros', `<input name="litros" inputmode="decimal" value="${x?.litros != null ? R.dec(x.litros, 2) : ''}">`)}
+      ${campo(rec ? 'R$/kWh' : 'Preço/L', `<input name="preco_litro" inputmode="numeric" data-moeda value="${x?.preco_litro != null ? R.dec(x.preco_litro, 2) : ''}">`)}
+      ${campo(rec ? 'kWh' : 'Litros', `<input name="litros" inputmode="decimal" value="${x?.litros != null ? R.dec(x.litros, 2) : ''}">`)}
       ${campo('Total R$', `<input name="valor" inputmode="numeric" data-moeda value="${x?.valor != null ? R.dec(x.valor, 2) : ''}">`)}
     </div>
-    <div class="fraco">Preencha dois dos três; o terceiro é calculado.</div>
-    <label class="chave"><span>Tanque cheio</span><input type="checkbox" name="tanque_cheio" ${x ? (x.tanque_cheio ? 'checked' : '') : 'checked'}></label>
-    <label class="campo"><span>Posto</span><div class="com-botao"><input name="posto" list="postos" autocomplete="off" value="${esc(x?.posto || '')}"><button type="button" class="btn" id="localizar" aria-label="Achar o posto pela localização">${I.pino}</button></div><datalist id="postos">${postos.map((p) => `<option value="${esc(p)}">`).join('')}</datalist></label>
-    <div class="dica" id="dica-posto"></div><div class="chips" id="sug-postos"></div>
+    <div class="fraco">Preencha dois dos três; o terceiro é calculado.${rec ? ' Recarga em casa: use o preço do kWh da conta de luz.' : ''}</div>
+    <label class="chave"><span>${rec ? 'Carga completa (100%)' : 'Tanque cheio'}</span><input type="checkbox" name="tanque_cheio" ${x ? (x.tanque_cheio ? 'checked' : '') : 'checked'}></label>
+    <label class="campo"><span>${rec ? 'Local da recarga' : 'Posto'}</span><div class="com-botao"><input name="posto" list="postos" autocomplete="off" value="${esc(x?.posto || '')}"><button type="button" class="btn" id="localizar" aria-label="Achar ${rec ? 'o eletroposto' : 'o posto'} pela localização">${I.pino}</button></div><datalist id="postos">${nomesPostos.map((p) => `<option value="${esc(p)}">`).join('')}</datalist></label>
+    <div class="dica" id="dica-posto"></div><div class="chips" id="sug-postos">${rec ? '<button type="button" class="btn pequeno" data-p="Casa">Casa</button>' : ''}</div>
+    <div class="posto-info" id="posto-info"></div>
     ${campoPagamento(['Pix', 'Débito', 'Crédito', 'Dinheiro', 'Crédito + Dinheiro'], x?.pagamento)}
     <details class="mais" ${x?.obs ? 'open' : ''}><summary>Mais detalhes</summary><div class="pilha">
       ${campo('Observação', `<textarea name="obs">${esc(x?.obs || '')}</textarea>`)}
     </div></details>
     ${rodape(x)}</form>`, (d) => {
     const f = $('form', d);
+    d.querySelectorAll('[data-modo]').forEach((b) => { b.onclick = () => formAbast(null, { vId: f.veiculo_id?.value || vId, modo: b.dataset.modo }); });
+    f.veiculo_id?.addEventListener('change', () => {
+      const nv = E.veiculos.find((k) => k.id === f.veiculo_id.value);
+      if (!x && (nv?.motor || 'Flex') !== motor) formAbast(null, { vId: nv.id });
+    });
     const ordem = [];  // campos que a pessoa digitou, do mais recente para o mais antigo
     const nomes = ['preco_litro', 'litros', 'valor'];
     if (x) nomes.forEach((n) => { if (f[n].value) ordem.push(n); });
@@ -345,28 +477,100 @@ function formAbast(x = null) {
       const o = R.num(f.odometro.value);
       $('#dica-odo', d).textContent = o && odoAnt ? (o > odoAnt ? `+${(o - odoAnt).toLocaleString('pt-BR')} km desde o último registro` : 'Menor que o último odômetro registrado') : '';
     });
-    let local = x?.lat != null ? { lat: Number(x.lat), lng: Number(x.lng), precisao: x.precisao } : null;
-    const dica = $('#dica-posto', d), sug = $('#sug-postos', d);
-    const localizar = async (auto) => {
-      if (!navigator.geolocation) { if (!auto) dica.textContent = 'Este aparelho não informa a localização.'; return; }
-      dica.textContent = 'Procurando o posto pela localização…'; sug.innerHTML = '';
-      try {
-        const pos = await new Promise((ok, erro) => navigator.geolocation.getCurrentPosition(ok, erro, { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 }));
-        local = { lat: pos.coords.latitude, lng: pos.coords.longitude, precisao: Math.round(pos.coords.accuracy) };
-        const conhecido = R.postoConhecido(E.abastecimentos, local.lat, local.lng);
-        let lista = [];
-        try { lista = await buscaPostosOsm(local.lat, local.lng); } catch { /* sem mapa: usa só o histórico */ }
-        if (conhecido) lista = [{ nome: conhecido.nome, distancia: conhecido.distancia }, ...lista.filter((p) => p.nome.toLowerCase() !== conhecido.nome.toLowerCase())];
-        if (!lista.length) { dica.textContent = 'Nenhum posto encontrado aqui perto. Digite o nome.'; return; }
-        if (!f.posto.value || auto !== 'manter') f.posto.value = lista[0].nome;
-        dica.textContent = `${conhecido ? 'Posto onde você já abasteceu' : 'Posto mais perto'} (${lista[0].distancia} m).${lista.length > 1 ? ' Outros por perto:' : ''}`;
-        sug.innerHTML = lista.slice(1, 5).map((p) => `<button type="button" class="btn pequeno" data-p="${esc(p.nome)}">${esc(p.nome)} · ${p.distancia} m</button>`).join('');
-        sug.querySelectorAll('[data-p]').forEach((b) => { b.onclick = () => { f.posto.value = b.dataset.p; }; });
-      } catch (e) {
-        dica.textContent = e?.code === 1 ? 'Localização negada. Libere em Ajustes › Privacidade › Serviços de Localização › Safari.' : 'Não foi possível achar a localização. Digite o nome do posto.';
-      }
+
+    // ----- combustível indicado -----
+    const tipoSel = () => R.tipoComb(f.querySelector('input[name=combustivel]:checked')?.value || f.combustivel?.value);
+    const indica = () => {
+      if (!mostraIndica) return;
+      const res = R.indicarCombustivel(f.pr_etanol.value, f.pr_gasolina.value, rend);
+      const out = $('#ind-res', d), det = $('#ind-det', d), usar = $('#ind-usar', d);
+      $('#indica', d).className = 'indica' + (res ? ' tem-' + res.melhor : '');
+      if (!res) { out.textContent = '—'; det.textContent = 'Digite o preço do etanol e da gasolina na bomba para saber qual compensa.'; usar.hidden = true; return; }
+      out.textContent = res.melhor === 'etanol' ? 'Etanol' : 'Gasolina';
+      const pct = Math.round(res.limite * 100);
+      const partes = [];
+      if (res.custoKm) partes.push(`Etanol ${R.reais(res.custoKm.etanol)}/km (${R.dec(res.kml.etanol, 1)} km/L) · Gasolina ${R.reais(res.custoKm.gasolina)}/km (${R.dec(res.kml.gasolina, 1)} km/L).`);
+      partes.push(res.economia > 0 ? `${out.textContent} sai ${res.economia}% mais barato por km.` : 'Os dois custam o mesmo por km.');
+      partes.push(`Etanol compensa até ${pct}% do preço da gasolina (hoje: ${Math.round(R.num(f.pr_etanol.value) / R.num(f.pr_gasolina.value) * 100)}%).`);
+      partes.push(res.proprio ? `Pelo consumo do seu carro (${rend.etanol.trechos + rend.gasolina.trechos} tanques cheios${rend.etanol.recente && rend.gasolina.recente ? ', últimos 6 meses' : ''}).` : `Base: ${res.base}.`);
+      const origem = ['etanol', 'gasolina'].filter((t) => !pd[t] && ultPrecos[t] && f['pr_' + t].value === R.dec(ultPrecos[t].preco, 2)).map((t) => `${t} pago em ${dataCurta(ultPrecos[t].data)}`);
+      if (origem.length) partes.push(`Preço de ${origem.join(' e ')}; confira na bomba.`);
+      det.textContent = partes.join(' ');
+      usar.hidden = tipoSel() === res.melhor;
+      usar.textContent = 'Usar ' + out.textContent.toLowerCase();
     };
-    $('#localizar', d).onclick = () => localizar(false);
+    if (mostraIndica) {
+      ['etanol', 'gasolina'].forEach((t) => f['pr_' + t].addEventListener('input', () => { guardaPreco(t, f['pr_' + t].value); indica(); }));
+      f.preco_litro.addEventListener('input', () => {
+        const t = tipoSel(); if (!f['pr_' + t] || !f.preco_litro.value || f.preco_litro.classList.contains('calculado')) return;
+        f['pr_' + t].value = f.preco_litro.value; guardaPreco(t, f.preco_litro.value); indica();
+      });
+      f.querySelectorAll('input[name=combustivel]').forEach((i) => i.addEventListener('change', indica));
+      $('#ind-usar', d).onclick = () => {
+        const res = R.indicarCombustivel(f.pr_etanol.value, f.pr_gasolina.value, rend); if (!res) return;
+        const ultG = [...E.abastecimentos].reverse().find((a) => R.tipoComb(a.combustivel) === 'gasolina' && R.COMBUSTIVEIS.includes(a.combustivel));
+        const alvo = res.melhor === 'etanol' ? 'Etanol' : (ultG?.combustivel || 'Gasolina comum');
+        const c = f.querySelector(`input[name=combustivel][value="${alvo}"]`); if (c) c.checked = true;
+        if (!f.preco_litro.value) { f.preco_litro.value = f['pr_' + res.melhor].value; f.preco_litro.dispatchEvent(new Event('input', { bubbles: true })); }
+        indica();
+      };
+      indica();
+    }
+
+    // ----- posto -----
+    // Posição do abastecimento: no novo vem do GPS; na edição fica a que foi gravada na hora.
+    const salvo = x?.lat != null ? { lat: Number(x.lat), lng: Number(x.lng), precisao: x.precisao } : null;
+    let local = salvo;
+    let extraPosto = null;  // dados do CNPJ lido na nota, para o cadastro do posto
+    const dica = $('#dica-posto', d), sug = $('#sug-postos', d), info = $('#posto-info', d);
+    const cadastrado = (nome) => E.postos.find((p) => p.nome.toLowerCase() === String(nome || '').trim().toLowerCase());
+    const mostraInfo = () => {
+      if (rec) { info.innerHTML = ''; return; }
+      const nome = f.posto.value.trim(), p = cadastrado(nome);
+      if (p) {
+        info.innerHTML = `<span>${esc([p.razao_social && p.razao_social !== p.nome ? p.razao_social : '', p.endereco].filter(Boolean).join(' · ') || 'Posto cadastrado')}</span><button type="button" class="btn pequeno fantasma" id="ver-posto">Cadastro</button>`;
+        $('#ver-posto', d).onclick = () => formPosto(p, { aninhado: true, aoSalvar: (np) => { f.posto.value = np.nome; mostraInfo(); } });
+      } else if (nome && E.postosAtivo) {
+        info.innerHTML = `<span>${extraPosto ? esc([extraPosto.razao_social, extraPosto.endereco].filter(Boolean).join(' · ')) : 'Posto ainda sem cadastro.'}</span><button type="button" class="btn pequeno fantasma" id="cad-posto">${extraPosto ? 'Ver dados' : 'Cadastrar'}</button>`;
+        $('#cad-posto', d).onclick = () => formPosto({ nome, ...(extraPosto || {}), ...(local && !x ? { lat: local.lat, lng: local.lng } : salvo || {}) },
+          { aninhado: true, aoSalvar: (np) => { f.posto.value = np.nome; extraPosto = null; mostraInfo(); } });
+      } else info.innerHTML = '';
+    };
+    f.posto.addEventListener('input', () => { extraPosto = null; mostraInfo(); });
+    const ligaSug = () => sug.querySelectorAll('[data-p]').forEach((b) => { b.onclick = () => { f.posto.value = b.dataset.p; extraPosto = null; mostraInfo(); }; });
+    ligaSug();
+    const localizar = async (modo) => {
+      // modo: 'novo' (abre o formulário), 'salvo' (edição com posição gravada), 'botao'
+      let ponto = null;
+      if (salvo && modo !== 'novo') { ponto = salvo; dica.textContent = 'Procurando postos perto de onde este abastecimento foi lançado…'; }
+      else {
+        dica.textContent = rec ? 'Procurando eletropostos pela localização…' : 'Procurando o posto pela localização…';
+        try { ponto = await pegaGps(); } catch (e) { dica.textContent = erroGps(e) + ' Digite o nome do posto.'; return; }
+        if (!x) local = ponto;
+      }
+      const cad = rec ? [] : R.postosPerto(E.postos, ponto.lat, ponto.lng, 400);
+      const conhecido = rec ? null : R.postoConhecido(E.abastecimentos, ponto.lat, ponto.lng);
+      const hist = conhecido ? [{ nome: conhecido.nome, distancia: conhecido.distancia, historico: true }] : [];
+      let mapa = [], falhou = false;
+      try { mapa = await buscaPostosOsm(ponto.lat, ponto.lng, rec ? 'charging_station' : 'fuel'); } catch { falhou = true; }
+      const lista = R.juntaPostos(cad, hist, mapa).slice(0, 6);
+      const manter = modo === 'salvo' || (modo === 'novo' && f.posto.value);
+      if (lista.length && !manter && (lista[0].cadastrado || lista[0].historico || lista[0].distancia <= 150)) f.posto.value = lista[0].nome;
+      const p0 = lista[0];
+      dica.textContent = !lista.length
+        ? (falhou ? 'O mapa não respondeu agora. Digite o nome ou cadastre o posto.' : `Nenhum ${rec ? 'eletroposto' : 'posto'} no mapa aqui perto. Digite o nome ou cadastre o posto para ele aparecer da próxima vez.`)
+        : `${p0.cadastrado ? 'Posto cadastrado' : p0.historico ? 'Posto onde você já abasteceu' : 'Mais perto no mapa'}: ${p0.nome} (${p0.distancia} m). Toque para escolher:`;
+      sug.innerHTML = (rec ? '<button type="button" class="btn pequeno" data-p="Casa">Casa</button>' : '')
+        + lista.map((p) => `<button type="button" class="btn pequeno" data-p="${esc(p.nome)}">${esc(p.nome)} · ${p.distancia} m</button>`).join('')
+        + (!rec && E.postosAtivo ? `<button type="button" class="btn pequeno fantasma" id="cad-aqui">${I.mais} Cadastrar posto</button>` : '');
+      ligaSug();
+      $('#cad-aqui', d)?.addEventListener('click', () => formPosto({ nome: f.posto.value.trim() && !cadastrado(f.posto.value) ? f.posto.value.trim() : '', lat: ponto.lat, lng: ponto.lng, ...(extraPosto || {}) },
+        { aninhado: true, aoSalvar: (np) => { f.posto.value = np.nome; extraPosto = null; mostraInfo(); } }));
+      mostraInfo();
+    };
+    $('#localizar', d).onclick = () => localizar('botao');
+
+    // ----- fotos -----
     const dicaFoto = $('#dica-foto', d);
     const preenche = (nome, valor, casas) => {
       if (valor == null || valor === '') return false;
@@ -385,10 +589,23 @@ function formAbast(x = null) {
         if (preenche('odometro', l.odometro != null ? Math.round(l.odometro) : null)) lidos.push('odômetro');
         // preço e litros primeiro; o total por último (assim o total lido prevalece)
         if (preenche('preco_litro', l.preco_litro, 2)) lidos.push('preço');
-        if (preenche('litros', l.litros, 2)) lidos.push('litros');
+        if (preenche('litros', l.litros, 2)) lidos.push(rec ? 'kWh' : 'litros');
         if (preenche('valor', l.valor, 2)) lidos.push('total');
-        if (l.combustivel) { const c = f.querySelector(`input[name=combustivel][value="${l.combustivel}"]`); if (c) { c.checked = true; lidos.push('combustível'); } }
+        if (!rec && l.combustivel) { const c = f.querySelector(`input[name=combustivel][value="${l.combustivel}"]`); if (c) { c.checked = true; lidos.push('combustível'); } }
         if (l.posto && preenche('posto', l.posto)) lidos.push('posto');
+        const cn = R.soDigitos(l.cnpj);
+        if (!rec && cn.length === 14) {
+          const p = E.postos.find((z) => R.soDigitos(z.cnpj) === cn);
+          if (p) { f.posto.value = p.nome; lidos.push('posto pelo CNPJ'); }
+          else {
+            try {
+              extraPosto = R.postoDoCnpj(await D.buscarCnpj(cn));
+              const nome = extraPosto.nome_fantasia || extraPosto.razao_social;
+              if (nome) { f.posto.value = nome; lidos.push('posto pelo CNPJ'); }
+            } catch { /* consulta fora do ar: fica o nome lido */ }
+          }
+        }
+        mostraInfo();
         if (l.data && /^\d{4}-\d{2}-\d{2}$/.test(l.data) && preenche('data', l.data)) lidos.push('data');
         if (l.hora && /^\d{2}:\d{2}$/.test(l.hora) && preenche('hora', l.hora)) lidos.push('hora');
         if (l.pagamento && f.pagamento && [...f.pagamento.options].some((o) => o.value === l.pagamento)) { f.pagamento.value = l.pagamento; lidos.push('pagamento'); }
@@ -396,18 +613,98 @@ function formAbast(x = null) {
       } catch (e) { dicaFoto.textContent = e.message; }
       finally { d.querySelectorAll('.fotos .btn').forEach((b) => b.removeAttribute('aria-disabled')); }
     }));
-    if (!x) localizar(true);
-    ligarRodape(d, 'abast', x, (r) => {
+    mostraInfo();
+    if (!x) localizar('novo'); else if (salvo && !rec) localizar('salvo');
+    ligarRodape(d, 'abast', x, async (r) => {
       const c = R.completaAbastecimento(r);
-      if (!r.data || c.valor == null) { aviso('Informe a data e o valor (ou preço e litros).', true); return null; }
+      if (!r.data || c.valor == null) { aviso(rec ? 'Informe a data e o valor (ou R$/kWh e kWh).' : 'Informe a data e o valor (ou preço e litros).', true); return null; }
+      const posto = r.posto?.trim() || null;
+      const postoId = rec || !posto ? null : await garantirPosto(posto, x ? salvo : local, extraPosto);
       return {
-        data: r.data, hora: r.hora || null, veiculo_id: r.veiculo_id || null, combustivel: r.combustivel,
+        data: r.data, hora: r.hora || null, veiculo_id: r.veiculo_id || null, combustivel: rec ? R.ELETRICO : r.combustivel,
         odometro: R.num(r.odometro) != null ? Math.round(R.num(r.odometro)) : null,
         preco_litro: c.preco_litro, litros: c.litros, valor: c.valor, tanque_cheio: !!r.tanque_cheio,
-        posto: r.posto?.trim() || null, pagamento: pagamentoDe(r), obs: r.obs?.trim() || null,
-        ...(local ? { lat: local.lat, lng: local.lng, precisao: local.precisao ?? null } : {}),
+        posto, pagamento: pagamentoDe(r), obs: r.obs?.trim() || null,
+        ...(E.postosAtivo ? { posto_id: postoId } : {}),
+        ...(!x && local ? { lat: local.lat, lng: local.lng, precisao: local.precisao ?? null } : {}),
       };
     });
+  });
+}
+
+// Cadastro de um posto: nome, CNPJ (busca razão social e endereço), bandeira e posição no mapa.
+function formPosto(p = null, op = {}) {
+  const abre = op.aninhado ? abrir2 : abrir, fecha = op.aninhado ? fechar2 : fechar;
+  const editando = !!p?.id;
+  abre(`<form class="pilha" novalidate><h2>${editando ? 'Posto' : 'Novo posto'}</h2>
+    ${campo('Nome (como você chama o posto)', `<input name="nome" required placeholder="ex.: Ale Pavão" value="${esc(p?.nome || '')}">`)}
+    <label class="campo"><span>CNPJ (está na nota fiscal)</span><div class="com-botao"><input name="cnpj" inputmode="numeric" placeholder="só números" value="${esc(R.formataCnpj(p?.cnpj || ''))}"><button type="button" class="btn" id="buscar-cnpj">Buscar</button></div></label>
+    <div class="dica" id="dica-cnpj"></div>
+    ${campo('Nome fantasia', `<input name="nome_fantasia" value="${esc(p?.nome_fantasia || '')}">`)}
+    ${campo('Razão social', `<input name="razao_social" value="${esc(p?.razao_social || '')}">`)}
+    ${campo('Endereço', `<input name="endereco" value="${esc(p?.endereco || '')}">`)}
+    ${campo('Bandeira', `<input name="bandeira" list="bandeiras" placeholder="ex.: Ale, Ipiranga, Shell, Petrobras" value="${esc(p?.bandeira || '')}"><datalist id="bandeiras">${['Ale', 'Ipiranga', 'Shell', 'Petrobras', 'BR', 'Raízen', 'Bandeira branca'].map((b) => `<option value="${b}">`).join('')}</datalist>`)}
+    <div class="chave"><span id="loc-txt">${p?.lat != null ? 'Local no mapa salvo' : 'Sem local no mapa'}</span><button type="button" class="btn pequeno" id="usar-gps">${I.pino} Estou no posto</button></div>
+    <div class="dica" id="dica-loc">${p?.lat != null ? `<a href="https://www.openstreetmap.org/?mlat=${p.lat}&mlon=${p.lng}#map=18/${p.lat}/${p.lng}" target="_blank" rel="noopener">Ver no mapa</a>` : 'Com o local salvo, o site acha este posto sozinho no próximo abastecimento.'}</div>
+    <div class="acoes">${editando ? '<button type="button" class="btn perigo esq" id="apagar">Apagar</button>' : ''}<button type="button" class="btn fantasma" id="cancelar">Cancelar</button><button class="btn primario" id="salvar">Salvar</button></div></form>`, (d) => {
+    const f = $('form', d);
+    let pos = p?.lat != null ? { lat: Number(p.lat), lng: Number(p.lng) } : null;
+    $('#cancelar', d).onclick = fecha;
+    f.cnpj.addEventListener('input', () => { const v = R.soDigitos(f.cnpj.value); if (v.length === 14) f.cnpj.value = R.formataCnpj(v); });
+    $('#buscar-cnpj', d).onclick = async () => {
+      const dc = $('#dica-cnpj', d); dc.textContent = 'Consultando a Receita…';
+      try {
+        const i = R.postoDoCnpj(await D.buscarCnpj(f.cnpj.value));
+        if (i.razao_social) f.razao_social.value = i.razao_social;
+        if (i.nome_fantasia) f.nome_fantasia.value = i.nome_fantasia;
+        if (i.endereco) f.endereco.value = i.endereco;
+        if (!f.nome.value.trim()) f.nome.value = i.nome_fantasia || i.razao_social || '';
+        dc.textContent = 'Dados da Receita preenchidos. Confira o nome.';
+      } catch (e) { dc.textContent = e.message; }
+    };
+    if (!editando && p?.cnpj && !p?.razao_social) $('#buscar-cnpj', d).click();
+    const marcaLocal = async (np) => {
+      pos = np;
+      $('#loc-txt', d).textContent = 'Local no mapa salvo';
+      $('#dica-loc', d).textContent = 'Local marcado' + (np.precisao ? ` (precisão de ${np.precisao} m)` : '') + '.';
+      if (!f.endereco.value.trim()) { try { f.endereco.value = await enderecoDoPonto(np.lat, np.lng) || ''; } catch { /* sem endereço */ } }
+    };
+    $('#usar-gps', d).onclick = async () => {
+      $('#dica-loc', d).textContent = 'Pegando a localização…';
+      try { await marcaLocal(await pegaGps()); } catch (e) { $('#dica-loc', d).textContent = erroGps(e); }
+    };
+    if (!editando && pos && !f.endereco.value.trim()) marcaLocal(pos);
+    $('#apagar', d)?.addEventListener('click', async () => {
+      if (!await confirmar('Apagar posto?', 'Sai só do cadastro de postos. Os abastecimentos continuam com o nome.', 'Apagar')) return;
+      try { await D.excluir('postos', p.id); fecha(); await recarregar(); render(); aviso('Posto apagado'); } catch (e) { aviso(e.message, true); }
+    });
+    f.onsubmit = async (ev) => {
+      ev.preventDefault();
+      const r = leForm(f), nome = r.nome.trim();
+      if (!nome) return aviso('Informe o nome do posto.', true);
+      const outro = E.postos.find((z) => z.nome.toLowerCase() === nome.toLowerCase() && z.id !== p?.id);
+      if (outro) return aviso('Já existe um posto com esse nome.', true);
+      const btn = $('#salvar', d); btn.disabled = true;
+      try {
+        const reg = {
+          ...(editando ? { id: p.id } : {}), nome, cnpj: R.soDigitos(r.cnpj) || null, nome_fantasia: r.nome_fantasia.trim() || null,
+          razao_social: r.razao_social.trim() || null, endereco: r.endereco.trim() || null, bandeira: r.bandeira.trim() || null,
+          lat: pos?.lat ?? null, lng: pos?.lng ?? null,
+        };
+        const salvoP = await D.salvar('postos', reg);
+        // Nome trocado: os abastecimentos com o nome antigo passam a usar o novo.
+        const antigo = (p?.nome || '').toLowerCase();
+        if (antigo && antigo !== nome.toLowerCase()) {
+          for (const a of E.abastecimentos.filter((z) => (z.posto || '').toLowerCase() === antigo || (editando && z.posto_id === p.id))) {
+            await D.salvar('abastecimentos', { id: a.id, posto: nome, posto_id: salvoP.id });
+          }
+        }
+        fecha(); await recarregar();
+        if (!op.aninhado) render();
+        op.aoSalvar?.(salvoP);
+        aviso('Posto salvo');
+      } catch (e) { aviso(/duplicate|unique/i.test(e.message) ? 'Já existe um posto com esse nome.' : e.message, true); btn.disabled = false; }
+    };
   });
 }
 
@@ -477,19 +774,32 @@ function formDespesa(x = null) {
 }
 
 function formVeiculo(x = null) {
+  const motor = x?.motor || 'Flex';
   abrir(`<form class="pilha" novalidate><h2>${x ? 'Editar veículo' : 'Novo veículo'}</h2>
     ${campo('Nome', `<input name="nome" required placeholder="ex.: Versa Vermelho" value="${esc(x?.nome || '')}">`)}
-    <div class="grade-2">${campo('Placa', `<input name="placa" autocapitalize="characters" value="${esc(x?.placa || '')}">`)}
-    ${campo('Combustível usual', `<select name="combustivel_padrao">${opcoes(R.COMBUSTIVEIS, x?.combustivel_padrao || 'Etanol')}</select>`)}</div>
+    ${campo('Placa', `<input name="placa" autocapitalize="characters" value="${esc(x?.placa || '')}">`)}
+    ${campo('Motor', chips('motor', R.MOTORES, R.MOTORES.includes(motor) ? motor : 'Flex'))}
+    <div class="fraco" id="dica-motor"></div>
+    <div id="bloco-comb">${campo('Combustível usual', `<select name="combustivel_padrao">${opcoes(R.COMBUSTIVEIS, x?.combustivel_padrao || 'Etanol')}</select>`)}</div>
     <label class="chave"><span>Em uso</span><input type="checkbox" name="ativo" ${x?.ativo === false ? '' : 'checked'}></label>
     <div class="acoes"><button type="button" class="btn fantasma" id="cancelar">Cancelar</button><button class="btn primario" id="salvar">Salvar</button></div></form>`, (d) => {
+    const f = $('form', d);
+    const ajusta = () => {
+      const m = f.querySelector('input[name=motor]:checked')?.value;
+      $('#bloco-comb', d).hidden = m === 'Elétrico';
+      $('#dica-motor', d).textContent = m === 'Elétrico' ? 'Lançamentos deste carro viram recargas (kWh, R$/kWh e km/kWh).'
+        : m === 'Híbrido plug-in' ? 'Na hora de lançar, escolha entre combustível e recarga na tomada.'
+        : m === 'Híbrido' ? 'Híbrido sem tomada: lança só combustível; o km/L já inclui a ajuda do motor elétrico.' : '';
+    };
+    f.querySelectorAll('input[name=motor]').forEach((i) => i.addEventListener('change', ajusta)); ajusta();
     $('#cancelar', d).onclick = fechar;
-    $('form', d).onsubmit = async (ev) => {
+    f.onsubmit = async (ev) => {
       ev.preventDefault();
       const r = leForm(ev.target);
       if (!r.nome?.trim()) return aviso('Informe o nome do veículo.', true);
       try {
-        await D.salvar('veiculos', { ...(x?.id ? { id: x.id } : {}), nome: r.nome.trim(), placa: r.placa?.trim().toUpperCase() || null, combustivel_padrao: r.combustivel_padrao, ativo: !!r.ativo });
+        await D.salvar('veiculos', { ...(x?.id ? { id: x.id } : {}), nome: r.nome.trim(), placa: r.placa?.trim().toUpperCase() || null,
+          combustivel_padrao: r.motor === 'Elétrico' ? R.ELETRICO : r.combustivel_padrao, motor: r.motor, ativo: !!r.ativo });
         fechar(); await recarregar(); render(); aviso('Salvo');
       } catch (e) { aviso(e.message, true); }
     };
