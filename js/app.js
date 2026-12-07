@@ -5,7 +5,7 @@ const $ = (s, el = document) => el.querySelector(s);
 const app = $('#app');
 const dlg = $('#dialogo');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const E = { usuario: null, veiculos: [], abastecimentos: [], despesas: [], corridas: [], postos: [], postosAtivo: false, aba: 'inicio', filtroTipo: 'tudo', filtroMes: R.mesDe(R.hojeLocal()) };
+const E = { usuario: null, veiculos: [], abastecimentos: [], despesas: [], corridas: [], postos: [], postosAtivo: false, jornadas: [], jornadasAtivo: false, aba: 'inicio', filtroTipo: 'tudo', filtroMes: R.mesDe(R.hojeLocal()) };
 
 // ---------- ícones ----------
 const ic = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -24,6 +24,10 @@ const I = {
   sol: ic('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'),
   lua: ic('<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>'),
   raio: ic('<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>'),
+  play: ic('<path d="M7 4v16l13-8z"/>'),
+  pausa: ic('<path d="M8 5v14M16 5v14"/>'),
+  parar: ic('<rect x="6" y="6" width="12" height="12" rx="2"/>'),
+  relogio: ic('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
 };
 const ABAS = [['inicio', 'Início'], ['historico', 'Histórico'], ['ajustes', 'Ajustes']];
 const PAINEL_URL = 'painel/';
@@ -31,6 +35,7 @@ const TIPOS = {
   abast: { tabela: 'abastecimentos', nome: 'Abastecimento', ic: I.bomba },
   corrida: { tabela: 'corridas', nome: 'Corrida', ic: I.carro },
   despesa: { tabela: 'despesas', nome: 'Despesa', ic: I.chave },
+  jornada: { tabela: 'jornadas', nome: 'Jornada', ic: I.relogio },
 };
 
 // ---------- utilidades ----------
@@ -114,6 +119,7 @@ function todosItens() {
     ...E.abastecimentos.map((x) => ({ t: 'abast', x, data: x.data, hora: x.hora || '', valor: Number(x.valor) })),
     ...E.corridas.map((x) => ({ t: 'corrida', x, data: x.data, hora: x.inicio || '', valor: Number(x.valor) + Number(x.gorjeta || 0) })),
     ...E.despesas.map((x) => ({ t: 'despesa', x, data: x.data, hora: '', valor: Number(x.valor) })),
+    ...E.jornadas.filter((x) => x.fim).map((x) => ({ t: 'jornada', x, data: R.hojeLocal(new Date(x.inicio)), hora: R.horaLocal(new Date(x.inicio)), valor: 0 })),
   ].sort((a, b) => (b.data + b.hora).localeCompare(a.data + a.hora));
 }
 
@@ -132,8 +138,9 @@ function casca(conteudo) {
 function render() {
   const aba = (location.hash.slice(1) || 'inicio').split('/')[0];
   E.aba = ABAS.some(([k]) => k === aba) ? aba : 'inicio';
+  clearInterval(tCron);
   ({ inicio: telaInicio, historico: telaHistorico, ajustes: telaAjustes })[E.aba]();
-  ligarItens();
+  ligarItens(); ligarJornada();
 }
 window.addEventListener('hashchange', render);
 
@@ -149,6 +156,13 @@ function itemHtml(it) {
     t = `${x.app}${x.tipo ? ' ' + x.tipo : ''} · ${x.inicio}`;
     o = [x.km != null ? R.dec(x.km, 1) + ' km' : '', x.minutos ? x.minutos + ' min' : '', x.cliente, x.pagamento].filter(Boolean).join(' · ');
     if (Number(x.gorjeta)) sub = 'gorjeta ' + R.reais(x.gorjeta);
+  } else if (it.t === 'jornada') {
+    t = 'Jornada · ' + R.duracaoCurta(R.tempoJornada(x));
+    o = [`${R.horaLocal(new Date(x.inicio))}–${R.horaLocal(new Date(x.fim))}`, (x.pausas || []).length ? (x.pausas.length + (x.pausas.length === 1 ? ' pausa' : ' pausas')) : '', quem(x)].filter(Boolean).join(' · ');
+    const km = x.km_fim != null && x.km_inicio != null ? x.km_fim - x.km_inicio : null;
+    return `<li data-t="jornada" data-id="${x.id}"><div class="ic corrida">${I.relogio}</div>
+    <div class="det"><div class="t">${esc(t)}</div><div class="o">${esc(o)}</div></div>
+    <div class="tot">${km != null ? km.toLocaleString('pt-BR') + ' km' : '—'}</div></li>`;
   } else {
     t = x.tipo; o = [x.descricao, x.local].filter(Boolean).join(' · ');
   }
@@ -185,6 +199,102 @@ function consumosCache() {
   return _cons;
 }
 
+// ---------- jornada de trabalho ----------
+const minhaJornada = () => [...E.jornadas].reverse().find((j) => !j.fim && (D.modoLocal || !j.criado_por || j.criado_por === E.usuario?.email));
+const odoJornadas = () => E.jornadas.flatMap((j) => [{ veiculo_id: j.veiculo_id, odometro: j.km_inicio }, { veiculo_id: j.veiculo_id, odometro: j.km_fim }]).filter((x) => x.odometro != null);
+const ultimoKm = (vId, semId) => R.ultimoOdometro(vId, [...E.abastecimentos, ...odoJornadas().filter(() => true)].filter((a) => a.id == null || a.id !== semId), E.despesas);
+let tCron = null;
+function cartaoJornada() {
+  if (!E.jornadasAtivo) return '<div class="faixa">Jornada de trabalho: para ligar, rode <b>banco/005-jornadas.sql</b> no SQL Editor do Supabase.</div>';
+  const j = minhaJornada();
+  if (!j) {
+    const ult = [...E.jornadas].reverse().find((z) => z.fim);
+    return `<section class="cartao jornada"><div class="linha"><div><h3>Jornada</h3><div class="fraco">${ult ? `Última: ${esc(dataCurta(R.hojeLocal(new Date(ult.inicio))))} · ${R.duracaoCurta(R.tempoJornada(ult))}${ult.km_fim != null && ult.km_inicio != null ? ' · ' + (ult.km_fim - ult.km_inicio).toLocaleString('pt-BR') + ' km' : ''}` : 'Marque o início para medir o tempo e os km reais de trabalho.'}</div></div>
+      <button class="btn primario" id="j-iniciar">${I.play} Iniciar</button></div></section>`;
+  }
+  const pausa = R.emPausa(j);
+  const horas = (Date.now() - new Date(j.inicio).getTime()) / 36e5;
+  return `<section class="cartao jornada aberta${pausa ? ' pausada' : ''}">
+    <div class="linha"><h3>${pausa ? 'Jornada em pausa' : 'Jornada em andamento'}</h3><button class="btn pequeno fantasma" id="j-ajustar">Ajustar</button></div>
+    <div class="cron num" id="j-cron">${R.cronometro(R.tempoJornada(j))}</div>
+    <div class="fraco">desde ${esc(R.horaLocal(new Date(j.inicio)))}${new Date(j.inicio).toDateString() !== new Date().toDateString() ? ' de ' + esc(dataCurta(R.hojeLocal(new Date(j.inicio)))) : ''}${j.km_inicio != null ? ' · km ' + j.km_inicio.toLocaleString('pt-BR') : ''}${(j.pausas || []).length ? ' · ' + (j.pausas || []).length + (j.pausas.length === 1 ? ' pausa' : ' pausas') : ''}</div>
+    ${horas > 16 ? '<div class="faixa" style="margin:10px 0 0">Aberta há mais de 16 horas. Esqueceu de encerrar? Ao encerrar, dá para corrigir a hora do fim.</div>' : ''}
+    <div class="grade-2" style="margin-top:12px"><button class="btn" id="j-pausa">${pausa ? I.play + ' Retomar' : I.pausa + ' Pausar'}</button><button class="btn primario" id="j-encerrar">${I.parar} Encerrar</button></div>
+  </section>`;
+}
+function ligarJornada() {
+  clearInterval(tCron);
+  const j = minhaJornada();
+  if (j && $('#j-cron')) tCron = setInterval(() => { const el = $('#j-cron'); if (!el) return clearInterval(tCron); el.textContent = R.cronometro(R.tempoJornada(j)); }, 1000);
+  $('#j-iniciar')?.addEventListener('click', () => formJornada());
+  $('#j-ajustar')?.addEventListener('click', () => formJornada(j));
+  $('#j-encerrar')?.addEventListener('click', () => formJornada(j, { encerrar: true }));
+  $('#j-pausa')?.addEventListener('click', async (ev) => {
+    ev.currentTarget.disabled = true;
+    const agora = new Date().toISOString();
+    const pausas = [...(j.pausas || [])];
+    if (R.emPausa(j)) pausas[pausas.length - 1] = { ...pausas.at(-1), fim: agora }; else pausas.push({ ini: agora, fim: null });
+    try { await D.salvar('jornadas', { id: j.id, pausas }); await recarregar(); render(); aviso(R.emPausa({ pausas }) ? 'Jornada em pausa' : 'Jornada retomada'); }
+    catch (e) { aviso(e.message, true); ev.currentTarget.disabled = false; }
+  });
+}
+// Iniciar (sem j), ajustar/editar (j) ou encerrar (j + encerrar).
+function formJornada(j = null, op = {}) {
+  const fechando = !!op.encerrar || !!j?.fim;
+  const vId = j?.veiculo_id || veiculoPadrao();
+  const kmSug = ultimoKm(vId);
+  const agoraLocal = R.paraLocal(new Date().toISOString());
+  const titulo = !j ? 'Iniciar jornada' : op.encerrar ? 'Encerrar jornada' : 'Jornada';
+  abrir(`<form class="pilha" novalidate><h2>${titulo}</h2>
+    ${!j || !op.encerrar ? campo('Início', `<input type="datetime-local" name="inicio" value="${j ? R.paraLocal(j.inicio) : agoraLocal}">`) : ''}
+    ${selVeiculo(vId)}
+    ${!j || !op.encerrar ? campo('Km no painel ao começar', `<input name="km_inicio" inputmode="numeric" placeholder="${kmSug ? 'último: ' + kmSug.toLocaleString('pt-BR') : 'km do painel'}" value="${j?.km_inicio ?? ''}">`) : ''}
+    ${fechando ? `${campo('Fim', `<input type="datetime-local" name="fim" value="${j?.fim ? R.paraLocal(j.fim) : agoraLocal}">`)}
+      ${campo('Km no painel ao terminar', `<input name="km_fim" inputmode="numeric" placeholder="${j?.km_inicio != null ? 'começou com ' + j.km_inicio.toLocaleString('pt-BR') : 'km do painel'}" value="${j?.km_fim ?? ''}">`)}
+      <div class="metrica" id="j-resumo"></div>` : ''}
+    ${j && (j.pausas || []).length ? `<div class="fraco">Pausas: ${R.duracaoCurta((j.pausas || []).reduce((s, p) => s + Math.max(0, new Date(p.fim || Date.now()) - new Date(p.ini)), 0))} no total, já descontadas.</div>` : ''}
+    ${!j ? '<div class="fraco">Esqueceu de iniciar na hora? Ajuste o início acima.</div>' : ''}
+    <div class="acoes">${j?.id && !op.encerrar ? '<button type="button" class="btn perigo esq" id="apagar">Apagar</button>' : ''}<button type="button" class="btn fantasma" id="cancelar">Cancelar</button><button class="btn primario" id="salvar">${!j ? 'Iniciar' : op.encerrar ? 'Encerrar' : 'Salvar'}</button></div></form>`, (d) => {
+    const f = $('form', d);
+    $('#cancelar', d).onclick = fechar;
+    const resumo = () => {
+      const el = $('#j-resumo', d); if (!el) return;
+      const ini = f.inicio?.value ? R.deLocal(f.inicio.value) : j.inicio;
+      const t = R.tempoJornada({ ...j, inicio: ini, fim: R.deLocal(f.fim.value) || new Date().toISOString(), pausas: (j?.pausas || []).map((p) => ({ ...p, fim: p.fim || R.deLocal(f.fim.value) })) });
+      const ki = R.num(f.km_inicio?.value) ?? j?.km_inicio, kf = R.num(f.km_fim.value);
+      el.innerHTML = `<div class="rotulo">Resumo</div><div class="valor">${R.duracaoCurta(t)}</div><div class="sub">${ki != null && kf != null ? (kf >= ki ? (kf - ki).toLocaleString('pt-BR') + ' km rodados' : 'Km final menor que o inicial') : 'informe o km final para ver os km rodados'}</div>`;
+    };
+    f.querySelectorAll('input').forEach((i) => i.addEventListener('input', resumo)); resumo();
+    $('#apagar', d)?.addEventListener('click', async () => {
+      if (!await confirmar('Apagar jornada?', 'A jornada será apagada e não dá para desfazer.', 'Apagar')) return;
+      try { await D.excluir('jornadas', j.id); fechar(); await recarregar(); render(); aviso('Jornada apagada'); } catch (e) { aviso(e.message, true); }
+    });
+    f.onsubmit = async (ev) => {
+      ev.preventDefault();
+      const r = leForm(f);
+      const reg = { ...(j?.id ? { id: j.id } : { pausas: [] }), veiculo_id: r.veiculo_id || vId || null };
+      if ('inicio' in r) { if (!r.inicio) return aviso('Informe o início.', true); reg.inicio = R.deLocal(r.inicio); }
+      if ('km_inicio' in r) reg.km_inicio = R.num(r.km_inicio) != null ? Math.round(R.num(r.km_inicio)) : null;
+      if (fechando) {
+        if (!r.fim) return aviso('Informe o fim.', true);
+        reg.fim = R.deLocal(r.fim);
+        reg.km_fim = R.num(r.km_fim) != null ? Math.round(R.num(r.km_fim)) : null;
+        const ini = reg.inicio || j.inicio, ki = reg.km_inicio !== undefined ? reg.km_inicio : j.km_inicio;
+        if (new Date(reg.fim) <= new Date(ini)) return aviso('O fim precisa ser depois do início.', true);
+        if (reg.km_fim != null && ki != null && reg.km_fim < ki) return aviso('O km final é menor que o inicial.', true);
+        if (R.emPausa(j)) reg.pausas = j.pausas.map((p, i) => (i === j.pausas.length - 1 ? { ...p, fim: reg.fim } : p));
+      }
+      const btn = $('#salvar', d); btn.disabled = true;
+      try {
+        await D.salvar('jornadas', reg); fechar(); await recarregar(); render();
+        if (!j) aviso('Jornada iniciada');
+        else if (op.encerrar) { const z = E.jornadas.find((x) => x.id === j.id); aviso(`Jornada encerrada · ${R.duracaoCurta(R.tempoJornada(z || reg))}${reg.km_fim != null && (z?.km_inicio ?? null) != null ? ' · ' + (reg.km_fim - z.km_inicio) + ' km' : ''}`); }
+        else aviso('Salvo');
+      } catch (e) { aviso(e.message, true); btn.disabled = false; }
+    };
+  });
+}
+
 // ---------- telas ----------
 function telaInicio() {
   const hoje = R.hojeLocal(), mes = R.mesDe(hoje);
@@ -194,6 +304,7 @@ function telaInicio() {
   const odo = R.ultimoOdometro(veiculoPadrao(), E.abastecimentos, E.despesas);
   const ultimos = todosItens().slice(0, 8);
   casca(`
+    ${cartaoJornada()}
     ${!E.veiculos.length ? `<div class="faixa">Cadastre seu carro em <a href="#ajustes">Ajustes</a> para separar os lançamentos por veículo.</div>` : ''}
     <div class="atalhos">
       ${eletricoPadrao() ? `<button class="atalho principal-a c-azul" data-novo="abast">${I.raio}<b>Recarregar</b><small>kWh, valor e km</small></button>` : `<button class="atalho principal-a c-azul" data-novo="abast">${I.bomba}<b>Abastecer</b><small>combustível, litros e km</small></button>`}
@@ -216,11 +327,11 @@ function telaInicio() {
 function telaHistorico() {
   const meses = [...new Set([R.mesDe(R.hojeLocal()), ...todosItens().map((i) => R.mesDe(i.data))])].sort().reverse();
   const itens = todosItens().filter((i) => (E.filtroTipo === 'tudo' || i.t === E.filtroTipo) && (E.filtroMes === 'todos' || R.mesDe(i.data) === E.filtroMes));
-  const tot = (t) => itens.filter((i) => i.t === t).reduce((s, i) => s + i.valor, 0);
+  const tot = (t) => itens.filter((i) => i.t === t && i.t !== 'jornada').reduce((s, i) => s + i.valor, 0);
   casca(`
     <div class="filtros">
       <select id="f-mes"><option value="todos">Todos os meses</option>${meses.map((m) => `<option value="${m}" ${m === E.filtroMes ? 'selected' : ''}>${esc(nomeMes(m))}</option>`).join('')}</select>
-      <select id="f-tipo">${[['tudo', 'Tudo'], ['abast', 'Abastecimentos'], ['corrida', 'Corridas'], ['despesa', 'Despesas']].map(([k, n]) => `<option value="${k}" ${k === E.filtroTipo ? 'selected' : ''}>${n}</option>`).join('')}</select>
+      <select id="f-tipo">${[['tudo', 'Tudo'], ['abast', 'Abastecimentos'], ['corrida', 'Corridas'], ['despesa', 'Despesas'], ['jornada', 'Jornadas']].map(([k, n]) => `<option value="${k}" ${k === E.filtroTipo ? 'selected' : ''}>${n}</option>`).join('')}</select>
     </div>
     <div class="grade-3" style="margin-bottom:12px">
       <div class="metrica"><div class="rotulo">Combustível</div><div class="valor" style="font-size:1rem">${R.reais(tot('abast'))}</div></div>
@@ -382,7 +493,7 @@ function novo(t, appNome) {
 }
 function editar(t, id) {
   const x = E[TIPOS[t].tabela].find((r) => r.id === id); if (!x) return;
-  ({ abast: formAbast, corrida: formCorrida, despesa: formDespesa })[t](x);
+  ({ abast: formAbast, corrida: formCorrida, despesa: formDespesa, jornada: formJornada })[t](x);
 }
 function rodape(x) {
   return `<div class="acoes">${x?.id ? '<button type="button" class="btn perigo esq" id="apagar">Apagar</button>' : ''}<button type="button" class="btn fantasma" id="cancelar">Cancelar</button><button class="btn primario" id="salvar">Salvar</button></div>`;
@@ -429,7 +540,7 @@ function formAbast(x = null, op = {}) {
   const ultimo = [...doTipo].reverse().find((a) => !vId || a.veiculo_id === vId);
   const comb = rec ? R.ELETRICO : (x?.combustivel || ultimo?.combustivel || v?.combustivel_padrao || 'Etanol');
   const nomesPostos = [...new Set([...(rec ? ['Casa'] : E.postos.map((p) => p.nome)), ...doTipo.map((a) => a.posto).filter(Boolean)])].sort();
-  const odoAnt = R.ultimoOdometro(vId, E.abastecimentos.filter((a) => a.id !== x?.id), E.despesas);
+  const odoAnt = R.ultimoOdometro(vId, [...E.abastecimentos.filter((a) => a.id !== x?.id), ...odoJornadas()], E.despesas);
   const fotos = rec ? FOTOS.filter(([k]) => k !== 'bomba') : FOTOS;
   const titulo = x ? (rec ? 'Editar recarga' : 'Editar abastecimento') : (rec ? 'Recarga' : 'Abastecimento');
   // Combustível indicado: preço de hoje (digitado) ou o último pago, e o km/L do próprio carro.

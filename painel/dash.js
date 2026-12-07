@@ -28,8 +28,8 @@
   }
   async function carregar() {
     try {
-      const [painel, ...site] = await Promise.all([tudo('painel_dados'), ...SITE.map(tudo)]);
-      bruto = { painel };
+      const [painel, jornadas, ...site] = await Promise.all([tudo('painel_dados'), tudo('jornadas').catch(() => []), ...SITE.map(tudo)]);
+      bruto = { painel, jornadas };
       SITE.forEach((t, i) => { bruto[t] = site[i]; });
       estado = 'ok'; erro = ''; carregadoEm = Date.now();
     } catch (e) {
@@ -84,6 +84,16 @@
       posto: a.posto || null, pagamento: a.pagamento || null, obs: a.combustivel === 'Elétrico' ? ['Recarga ' + (+a.litros || 0) + ' kWh', a.obs].filter(Boolean).join(' · ') : (a.obs || null),
     }));
   };
+  // Jornadas marcadas no site (Iniciar/Encerrar), só as encerradas. Horários no fuso do aparelho.
+  const local = (iso) => { const d = new Date(iso); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16).replace('T', ' '); };
+  fontes.jornadas = () => (bruto.jornadas || []).filter((j) => j.inicio && j.fim).map((j) => {
+    const t = (x) => new Date(x).getTime(), fim = t(j.fim);
+    const pausa = (j.pausas || []).reduce((s, p) => s + Math.max(0, Math.min(p.fim ? t(p.fim) : fim, fim) - t(p.ini)), 0);
+    const ini = local(j.inicio);
+    return { id: j.id, data: ini.slice(0, 10), ini, fim: local(j.fim), horas: Math.max(0, fim - t(j.inicio) - pausa) / 36e5,
+      km: j.km_inicio != null && j.km_fim != null && j.km_fim >= j.km_inicio ? j.km_fim - j.km_inicio : null,
+      carro: nomeCarro(j.veiculo_id), motorista: quem(j.criado_por) };
+  });
   fontes.frota_despesas = () => {
     const ja = new Set(arquivo('drivvo_despesas').map((d) => d.data + '|' + (+d.valor).toFixed(2)));
     return bruto.despesas.filter((d) => d.fonte !== 'drivvo' && !ja.has(d.data + '|' + (+d.valor).toFixed(2))).map((d) => ({

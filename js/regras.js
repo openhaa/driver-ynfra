@@ -251,3 +251,24 @@ export function mascaraValor(texto, casas = 2) {
   const n = Number(d) / 10 ** casas;
   return n.toLocaleString('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: casas });
 }
+
+// ---------- jornada de trabalho ----------
+// Tempo trabalhado em ms: do início até o fim (ou agora), menos as pausas.
+export function tempoJornada(j, agora = Date.now()) {
+  const t = (x) => (x ? new Date(x).getTime() : agora);
+  const fim = t(j.fim);
+  const pausa = (j.pausas || []).reduce((s, p) => s + Math.max(0, Math.min(t(p.fim), fim) - t(p.ini)), 0);
+  return Math.max(0, fim - t(j.inicio) - pausa);
+}
+export const emPausa = (j) => { const u = (j.pausas || []).at(-1); return !!(u && !u.fim) && !j.fim; };
+export function cronometro(ms) {
+  const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+  return `${h}:${String(m).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+}
+export function duracaoCurta(ms) {
+  const m = Math.round(ms / 60000), h = Math.floor(m / 60);
+  return h ? `${h}h${String(m % 60).padStart(2, '0')}` : `${m} min`;
+}
+// ISO -> "AAAA-MM-DDTHH:MM" no horário local (para <input type="datetime-local">) e o contrário.
+export const paraLocal = (iso) => { const d = new Date(iso); return hojeLocal(d) + 'T' + horaLocal(d); };
+export const deLocal = (v) => (v ? new Date(v).toISOString() : null);

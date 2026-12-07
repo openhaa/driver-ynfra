@@ -290,3 +290,11 @@ dialog h2:focus { outline: none; }
 .lista li.sel-print { grid-template-columns: 1fr; }
 #lista-print .btn { margin-top: 10px; }
 label.btn[aria-disabled=true] { opacity: .5; pointer-events: none; }
+
+/* Jornada */
+.jornada h3 { margin: 0; }
+.jornada .btn.primario svg, .jornada .btn svg { width: 18px; height: 18px; }
+.jornada.aberta { border-color: var(--ok); box-shadow: inset 4px 0 0 var(--ok); }
+.jornada.pausada { border-color: var(--alerta); box-shadow: inset 4px 0 0 var(--alerta); }
+.jornada .cron { font-size: 2.6rem; font-weight: 700; letter-spacing: .01em; line-height: 1.1; margin: 8px 0 2px; color: var(--texto); }
+.jornada.pausada .cron { color: var(--alerta); }

@@ -399,6 +399,23 @@
       <div class="chart" data-draw="g-hora" data-source="por_horario"></div>
     </section>
 </div>
+<section class="card" id="jornadas">
+    <h2>Jornada real (marcada no site)</h2>
+    <details class="info"><summary>Como é calculado</summary><p class="note">Vem do botão Iniciar/Encerrar jornada do site. Conta as horas do início ao fim (sem as pausas) e os km do painel do carro, e junta todas as corridas de qualquer app que começaram nesse intervalo. Mostra o ganho por hora de verdade, contando a espera e o deslocamento vazio, e o lucro depois do custo por km rodado (card Custo do km). Segue os filtros de ano, mês, semana, carro e motorista.</p></details>
+    <section class="tiles">
+      <div class="tile"><div class="k">Por hora real</div><div class="v"><span data-draw="jr-ph" data-source="jornadas_resumo" class="dash-skeleton"></span></div><div class="n">recebido ÷ horas trabalhadas</div></div>
+      <div class="tile"><div class="k">Lucro por hora</div><div class="v"><span data-draw="jr-lh" data-source="jornadas_resumo" class="dash-skeleton"></span></div><div class="n">depois do custo por km</div></div>
+      <div class="tile"><div class="k">Km vazio</div><div class="v"><span data-draw="jr-vz" data-source="jornadas_resumo" class="dash-skeleton"></span></div><div class="n"><span data-draw="jr-vzk" data-source="jornadas_resumo"></span> sem passageiro</div></div>
+      <div class="tile"><div class="k">Horas trabalhadas</div><div class="v"><span data-draw="jr-h" data-source="jornadas_resumo" class="dash-skeleton"></span></div><div class="n">em <span data-draw="jr-n" data-source="jornadas_resumo"></span> jornadas · média <span data-draw="jr-hm" data-source="jornadas_resumo"></span></div></div>
+    </section>
+    <p class="note" data-draw="jr-vazio" data-source="jornadas_resumo"></p>
+    <div class="tablewrap">
+      <table data-source="jornadas_f">
+        <thead><tr><th>Dia</th><th>Horário</th><th class="num">Horas</th><th class="num">Km</th><th class="num">Corridas</th><th class="num">Recebido</th><th class="num">R$/h</th><th class="num">Km vazio</th><th class="num">Lucro</th><th class="num">Lucro/h</th></tr></thead>
+        <tbody data-draw="t-jorn"></tbody>
+      </table>
+    </div>
+  </section>
 <section class="card" id="online">
     <h2>Tempo online na Uber</h2>
     <details class="info"><summary>Como é calculado</summary><p class="note">Vem do arquivo oficial da Uber, que registra quando você ficou online esperando chamada, indo buscar o passageiro e em corrida. Mostra o ganho por hora de verdade, contando a espera. Só corridas Uber, nos dias que têm esse registro; segue os filtros de ano e carro.</p></details>
@@ -815,6 +832,18 @@
   const semIni=d=>{const t=new Date(d+'T12:00:00');t.setDate(t.getDate()-((t.getDay()+6)%7));return t.toISOString().slice(0,10);};
   const naSemana=d=>{const w=dash.params().semana;if(!w)return true;const f=new Date(w+'T12:00:00');f.setDate(f.getDate()+6);return d>=w&&d<=f.toISOString().slice(0,10);};
   window.pmSemIni=semIni;window.pmNaSemana=naSemana;
+  dash.calc('jornadas_f',{title:'Jornadas de trabalho',description:'Jornadas marcadas no site (Iniciar/Encerrar), dentro dos filtros de ano, mês, semana, carro e motorista. Corridas da jornada = corridas de qualquer app que começaram entre o início e o fim. R$/hora real = recebido ÷ horas trabalhadas (sem as pausas). Km vazio = km rodados na jornada − km das corridas. Custo = km rodados × custo por km rodado do card Custo do km.',inputs:['jornadas','corridas','custo_semaforo'],fn:(js,cs,cst)=>{const p=dash.params();const ckm=(cst&&cst[0]&&cst[0].custo_km)||null;
+    return js.filter(j=>naSemana(j.data)&&(!p.ano||j.data.slice(0,4)===String(p.ano))&&(!p.mes||j.data.slice(5,7)===String(p.mes))&&(!p.carro||j.carro===p.carro)&&(!p.motorista||j.motorista===p.motorista)).map(j=>{
+      const g=cs.filter(r=>{if(!r.inicio)return false;const t=r.data+' '+String(r.inicio).slice(0,5);return t>=j.ini&&t<=j.fim&&(!r.motorista||r.motorista===j.motorista);});
+      const rec=g.reduce((t,r)=>t+r.recebido,0),kmc=g.reduce((t,r)=>t+r.km,0),hc=g.reduce((t,r)=>t+r.duracao_min,0)/60;const custo=ckm&&j.km!=null?j.km*ckm:null;
+      return {data:j.data,horario:j.ini.slice(11)+'–'+j.fim.slice(11),horas:+j.horas.toFixed(2),km:j.km,corridas:g.length,apps:[...new Set(g.map(r=>r.app))].join(', '),recebido:+rec.toFixed(2),km_corridas:+kmc.toFixed(1),
+        km_vazio:j.km!=null?+Math.max(0,j.km-kmc).toFixed(1):null,pct_vazio:j.km?+Math.max(0,1-kmc/j.km).toFixed(4):null,pct_corrida:j.horas?+Math.min(1,hc/j.horas).toFixed(4):null,
+        por_hora:j.horas?+(rec/j.horas).toFixed(2):null,custo:custo==null?null:+custo.toFixed(2),lucro:custo==null?null:+(rec-custo).toFixed(2),lucro_hora:custo!=null&&j.horas?+((rec-custo)/j.horas).toFixed(2):null};
+    }).sort((a,b)=>a.data<b.data?1:a.data>b.data?-1:0);}});
+  dash.calc('jornadas_resumo',{title:'Resumo das jornadas',description:'Soma das jornadas dentro dos filtros. R$/hora e lucro por hora usam as horas trabalhadas; km vazio usa só as jornadas com km inicial e final.',inputs:['jornadas_f'],fn:(js)=>{
+    const h=js.reduce((t,j)=>t+j.horas,0),rec=js.reduce((t,j)=>t+j.recebido,0);const ck=js.filter(j=>j.km!=null);const km=ck.reduce((t,j)=>t+j.km,0),kmc=ck.reduce((t,j)=>t+j.km_corridas,0);
+    const cc=js.filter(j=>j.custo!=null);const hl=cc.reduce((t,j)=>t+j.horas,0),lu=cc.reduce((t,j)=>t+j.lucro,0);
+    return [{jornadas:js.length,horas:+h.toFixed(1),horas_media:js.length?+(h/js.length).toFixed(1):null,recebido:+rec.toFixed(2),por_hora:h?+(rec/h).toFixed(2):null,km:km,pct_vazio:km?+Math.max(0,1-kmc/km).toFixed(4):null,km_vazio:+Math.max(0,km-kmc).toFixed(1),lucro:cc.length?+lu.toFixed(2):null,lucro_hora:hl?+(lu/hl).toFixed(2):null}];}});
   dash.calc('filtradas',{title:'Corridas dentro dos filtros',description:'Corridas que passam pelos filtros de ano, mês, semana (segunda a domingo), app, carro e motorista.',inputs:['corridas'],fn:(corridas)=>{const p=dash.params();return corridas.filter(r=>naSemana(r.data)&&(!p.ano||r.data.slice(0,4)===String(p.ano))&&(!p.mes||r.data.slice(5,7)===String(p.mes))&&(!p.app||r.app===p.app)&&(!p.carro||r.carro===p.carro)&&(!p.motorista||r.motorista===p.motorista));}});
   dash.calc('kpis',{title:'Indicadores gerais',description:'Totais e médias das corridas filtradas.',inputs:['filtradas'],fn:(rs)=>{
     const s=(f)=>rs.reduce((t,r)=>t+(+r[f]||0),0);const h=s('duracao_min')/60,km=s('km'),rec=s('recebido'),pago=s('pago_usuario'),tx=s('taxa_app');const dias=new Set(rs.map(r=>r.data)).size;
@@ -1070,6 +1099,10 @@
     (d.data||[]).forEach(r=>{const tr=tb.insertRow();cols.forEach(([k,f,cls])=>{const td=tr.insertCell();if(cls)td.className=cls;if(k==='cor'){if(r.cor){td.className='c-'+r.cor;const s=document.createElement('span');s.className='dot';td.append(s,{excelente:'Excelente',verde:'Boa',amarelo:'Média',vermelho:'Ruim'}[r.cor]);}else{td.className='note';td.textContent=r.motivo||'—';}return;}td.textContent=f?f(r[k]):(r[k]??'—');});});});
   tabela('t-app','por_app',[['app'],['corridas',v=>num(v),'num'],['recebido',brl,'num'],['por_hora',brl,'num'],['por_km',brl,'num'],['taxa_pct',pct,'num']]);
   tabela('t-carro','por_carro',[['carro'],['corridas',v=>num(v),'num'],['recebido',brl,'num'],['km',v=>num(v),'num'],['por_hora',brl,'num'],['por_km',brl,'num']]);
+  kpi('jr-ph','jornadas_resumo','por_hora',v=>v==null?'—':brl(v));kpi('jr-lh','jornadas_resumo','lucro_hora',v=>v==null?'—':brl(v));kpi('jr-vz','jornadas_resumo','pct_vazio',pct);
+  kpi('jr-vzk','jornadas_resumo','km_vazio',v=>v==null?'—':num(v,0)+' km');kpi('jr-h','jornadas_resumo','horas',v=>v==null?'—':num(v,1)+' h');kpi('jr-n','jornadas_resumo','jornadas',v=>num(v));kpi('jr-hm','jornadas_resumo','horas_media',v=>v==null?'—':num(v,1)+' h');
+  dash.draw('jr-vazio',(el)=>{const d=dash.data('jornadas_resumo');const n=d.status==='ok'&&d.data&&d.data[0]?d.data[0].jornadas:null;el.textContent=n===0?'Nenhuma jornada ainda. No site, toque em Iniciar quando começar a trabalhar e em Encerrar quando parar.':'';el.hidden=n!==0;});
+  tabela('t-jorn','jornadas_f',[['data',v=>v?v.slice(8,10)+'/'+v.slice(5,7):'—'],['horario'],['horas',v=>num(v,1),'num'],['km',v=>v==null?'—':num(v),'num'],['corridas',v=>num(v),'num'],['recebido',brl,'num'],['por_hora',brl,'num'],['km_vazio',v=>v==null?'—':num(v,0),'num'],['lucro',v=>v==null?'—':brl(v),'num'],['lucro_hora',v=>v==null?'—':brl(v),'num']]);
 
   kpi('k-tm','kpis','tempo_medio',v=>num(v,1)+' min');kpi('k-kmm','kpis','km_medio',v=>num(v,1)+' km');
   kpi('d-tot','dinamico','total',brl);kpi('d-pr','dinamico','pct_recebido',pct);kpi('d-pc','dinamico','pct_corridas',pct);kpi('d-n','dinamico','corridas',v=>num(v));kpi('d-med','dinamico','media',brl);

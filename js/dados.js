@@ -10,7 +10,7 @@ if (!modoLocal) {
   });
 }
 
-export const TABELAS = ['veiculos', 'abastecimentos', 'despesas', 'corridas', 'postos'];
+export const TABELAS = ['veiculos', 'abastecimentos', 'despesas', 'corridas', 'postos', 'jornadas'];
 const novoId = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2));
 
 const CHAVE = 'driver-ynfra-v1';
@@ -56,7 +56,7 @@ export function aoMudarSessao(fn) { if (sb) sb.auth.onAuthStateChange((ev, s) =>
 
 const hhmm = (t) => (t ? String(t).slice(0, 5) : null);
 export async function carregarTudo() {
-  if (modoLocal) return { ...lerLocal(), postosAtivo: true };
+  if (modoLocal) return { ...lerLocal(), postosAtivo: true, jornadasAtivo: true };
   const rs = await comPrazo(Promise.all([
     sb.from('veiculos').select('*').order('nome'),
     sb.from('abastecimentos').select('*').order('data').order('odometro'),
@@ -66,8 +66,12 @@ export async function carregarTudo() {
   for (const r of rs) if (r.error) throw traduz(r.error);
   const [v, a, d, c] = rs.map((r) => r.data);
   // Cadastro de postos (banco/004). Enquanto o SQL não roda, o site funciona sem ele.
-  const p = await comPrazo(sb.from('postos').select('*').order('nome')).catch((e) => ({ error: e }));
+  const [p, j] = await Promise.all([
+    comPrazo(sb.from('postos').select('*').order('nome')).catch((e) => ({ error: e })),
+    comPrazo(sb.from('jornadas').select('*').order('inicio')).catch((e) => ({ error: e })),  // banco/005
+  ]);
   return {
+    jornadas: j.error ? [] : j.data, jornadasAtivo: !j.error,
     postos: p.error ? [] : p.data, postosAtivo: !p.error,
     veiculos: v,
     abastecimentos: a.map((x) => ({ ...x, hora: hhmm(x.hora) })),
