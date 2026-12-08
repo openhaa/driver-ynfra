@@ -1,6 +1,7 @@
 // Regras puras (sem tela, sem banco): contas de abastecimento, consumo e resumos.
 export const COMBUSTIVEIS = ['Gasolina comum', 'Gasolina aditivada', 'Etanol', 'GNV', 'Diesel'];
-export const TIPOS_DESPESA = ['Troca de óleo', 'Manutenção', 'Pneus', 'Freios', 'Lavagem', 'Estacionamento', 'Pedágio', 'Multa', 'Seguro', 'IPVA / licenciamento', 'Parcela', 'Outro'];
+export const TIPOS_DESPESA = ['Troca de óleo', 'Manutenção', 'Pneus', 'Freios', 'Lavagem', 'Estacionamento', 'Pedágio', 'Alimentação', 'Multa', 'Seguro', 'IPVA / licenciamento', 'Parcela', 'Outro'];
+export const ALIMENTACAO = ['Comida', 'Bebida'];
 export const APPS = ['99', 'Particular', 'Uber', 'Lalamove', 'iFood'];
 export const PAGAMENTOS = ['Pix', 'Dinheiro', 'Cartão', 'Pelo app', 'Crédito + Dinheiro'];
 export const ELETRICO = 'Elétrico';

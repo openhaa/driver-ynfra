@@ -936,8 +936,11 @@ function formCorrida(x = {}) {
 
 function formDespesa(x = null) {
   const vId = x?.veiculo_id || veiculoPadrao();
+  // Alimentação grava como "Alimentação: Comida" ou "Alimentação: Bebida".
+  const [tipoBase, sub] = String(x?.tipo || 'Manutenção').split(': ');
   abrir(`<form class="pilha" novalidate><h2>${x ? 'Editar despesa' : 'Despesa'}</h2>
-    ${campo('Tipo', chips('tipo', R.TIPOS_DESPESA, x?.tipo || 'Manutenção'))}
+    ${campo('Tipo', chips('tipo', R.TIPOS_DESPESA, tipoBase))}
+    <div id="bloco-alim">${campo('Alimentação', chips('alim', R.ALIMENTACAO, sub || 'Comida'))}</div>
     <div class="grade-2">${campo('Data', `<input type="date" name="data" required value="${x?.data || R.hojeLocal()}">`)}${campo('Valor R$', `<input name="valor" inputmode="numeric" data-moeda required value="${x?.valor != null ? R.dec(x.valor, 2) : ''}">`)}</div>
     ${campo('Descrição', `<input name="descricao" placeholder="ex.: troca de pastilhas" value="${esc(x?.descricao || '')}">`)}
     <details class="mais" ${x?.odometro || x?.local ? 'open' : ''}><summary>Mais detalhes</summary><div class="pilha">
@@ -946,7 +949,11 @@ function formDespesa(x = null) {
       ${campo('Local / oficina', `<input name="local" value="${esc(x?.local || '')}">`)}
     </div></details>
     ${rodape(x)}</form>`, (d) => {
+    const f = $('form', d);
+    const ajusta = () => { $('#bloco-alim', d).hidden = f.querySelector('input[name=tipo]:checked')?.value !== 'Alimentação'; };
+    f.querySelectorAll('input[name=tipo]').forEach((i) => i.addEventListener('change', ajusta)); ajusta();
     ligarRodape(d, 'despesa', x, (r) => {
+      if (r.tipo === 'Alimentação') r.tipo = 'Alimentação: ' + (r.alim || 'Comida');
       const valor = R.num(r.valor);
       if (!r.data || valor == null) { aviso('Informe a data e o valor.', true); return null; }
       return {
