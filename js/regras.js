@@ -2,6 +2,24 @@
 export const COMBUSTIVEIS = ['Gasolina comum', 'Gasolina aditivada', 'Etanol', 'GNV', 'Diesel'];
 export const TIPOS_DESPESA = ['Troca de óleo', 'Manutenção', 'Pneus', 'Freios', 'Lavagem', 'Estacionamento', 'Pedágio', 'Alimentação', 'Multa', 'Seguro', 'IPVA / licenciamento', 'Parcela', 'Outro'];
 export const ALIMENTACAO = ['Comida', 'Bebida'];
+export const TIPOS_COMIDA = ['Refeição', 'Lanche', 'Salgado', 'Doce', 'Fruta', 'Outro'];
+export const TIPOS_BEBIDA = ['Água', 'Café', 'Refrigerante', 'Suco', 'Energético', 'Isotônico', 'Chá', 'Outro'];
+// Soma os itens da nota por categoria (Comida/Bebida) e junta os tipos: {Comida: {valor, tipos:[...]}, ...}.
+export function agrupaAlimentos(itens, total) {
+  const g = {};
+  for (const i of itens) {
+    const c = i.categoria === 'Bebida' ? 'Bebida' : 'Comida';
+    const x = (g[c] ||= { valor: 0, tipos: [] });
+    x.valor += num(i.valor) || 0;
+    const t = i.tipo && i.tipo !== 'Outro' ? i.tipo : null;
+    if (t && !x.tipos.includes(t)) x.tipos.push(t);
+  }
+  // Diferença entre o total da nota e a soma dos itens (desconto, taxa) fica na categoria maior.
+  const soma = Object.values(g).reduce((s, x) => s + x.valor, 0), t = num(total);
+  if (t != null && soma > 0 && Math.abs(t - soma) >= 0.01) { const maior = Object.values(g).sort((a, b) => b.valor - a.valor)[0]; maior.valor += t - soma; }
+  for (const x of Object.values(g)) x.valor = r2(x.valor);
+  return g;
+}
 export const APPS = ['99', 'Particular', 'Uber', 'Lalamove', 'iFood'];
 export const PAGAMENTOS = ['Pix', 'Dinheiro', 'Cartão', 'Pelo app', 'Crédito + Dinheiro'];
 export const ELETRICO = 'Elétrico';

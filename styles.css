@@ -298,3 +298,11 @@ label.btn[aria-disabled=true] { opacity: .5; pointer-events: none; }
 .jornada.pausada { border-color: var(--alerta); box-shadow: inset 4px 0 0 var(--alerta); }
 .jornada .cron { font-size: 2.6rem; font-weight: 700; letter-spacing: .01em; line-height: 1.1; margin: 8px 0 2px; color: var(--texto); }
 .jornada.pausada .cron { color: var(--alerta); }
+
+/* Itens da nota de alimentação */
+.itens-nota li { grid-template-columns: 1fr; gap: 6px; cursor: default; }
+.itens-nota .it-desc { display: flex; justify-content: space-between; gap: 8px; font-size: .88rem; }
+.itens-nota .it-desc b { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.itens-nota .it-esc { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.itens-nota .it-esc select { flex: 1; min-width: 120px; min-height: 38px; padding: 6px 10px; }
+.itens-nota li.duvida .it-desc b { color: var(--alerta); }

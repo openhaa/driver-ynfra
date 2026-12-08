@@ -156,6 +156,21 @@ export async function lerPrints(app, imagens, hoje) {
   return data.leitura;
 }
 
+// Lê a nota fiscal de alimentação: itens com Comida/Bebida e tipo.
+export async function lerNotaAlimentacao(base64) {
+  if (modoLocal) throw new Error('A leitura por foto só funciona com o site ligado ao banco.');
+  const { data, error } = await comPrazo(sb.functions.invoke('ler-foto', { body: { tipo: 'alimentacao', imagem: base64, media_type: 'image/jpeg' } }), 60000,
+    'A leitura demorou demais. Tente de novo.');
+  if (error) {
+    let msg = error.message;
+    try { const corpo = await error.context?.json?.(); if (corpo?.erro) msg = corpo.erro; } catch { /* corpo sem JSON */ }
+    if (/Foto inválida/.test(msg)) msg = 'Atualize a função ler-foto no Supabase para ler notas de alimentação.';
+    throw new Error(msg);
+  }
+  if (data?.erro) throw new Error(data.erro);
+  return data.leitura;
+}
+
 // Lê uma foto (hodômetro, bomba ou nota fiscal) pela função "ler-foto" do Supabase.
 export async function lerFoto(tipo, base64, mediaType = 'image/jpeg') {
   if (modoLocal) throw new Error('A leitura por foto só funciona com o site ligado ao banco.');

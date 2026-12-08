@@ -46,6 +46,24 @@ const Corridas = z.object({
   observacao: z.string().nullable().describe("algo que a pessoa deve conferir, em uma frase curta"),
 });
 
+const TIPOS_COMIDA = ["Refeição", "Lanche", "Salgado", "Doce", "Fruta", "Outro"] as const;
+const TIPOS_BEBIDA = ["Água", "Café", "Refrigerante", "Suco", "Energético", "Isotônico", "Chá", "Outro"] as const;
+const Alimentacao = z.object({
+  estabelecimento: z.string().nullable().describe("nome fantasia do lugar"),
+  cnpj: z.string().nullable().describe("CNPJ, só números"),
+  data: z.string().nullable().describe("data AAAA-MM-DD"),
+  hora: z.string().nullable().describe("hora HH:MM"),
+  valor: z.number().nullable().describe("valor total pago em R$"),
+  pagamento: z.enum(["Pix", "Débito", "Crédito", "Dinheiro"]).nullable(),
+  itens: z.array(z.object({
+    descricao: z.string().describe("descrição do item como está na nota"),
+    categoria: z.enum(["Comida", "Bebida", "Outro"]).nullable().describe("null se a descrição não deixa claro (ex.: código ou abreviação sem sentido)"),
+    tipo: z.string().nullable().describe("Comida: " + TIPOS_COMIDA.join(", ") + ". Bebida: " + TIPOS_BEBIDA.join(", ") + ". null se não der para saber"),
+    valor: z.number().nullable().describe("valor total do item em R$ (quantidade × unitário, com desconto)"),
+  })),
+  observacao: z.string().nullable().describe("algo que a pessoa deve conferir, em uma frase curta"),
+});
+
 const PEDIDOS: Record<string, string> = {
   hodometro: "Foto do painel do carro. Leia o hodômetro total (km), não o parcial/trip. Os demais campos ficam null.",
   bomba: "Foto do visor da bomba de combustível. Leia litros, preço por litro e valor total (R$). Se houver o tipo de combustível na bomba, informe. Os demais campos ficam null.",
@@ -91,6 +109,26 @@ Deno.serve(async (req) => {
         }],
       });
       if (r.stop_reason === "refusal" || !r.parsed_output) return resp({ erro: "Não consegui ler os prints. Tente prints mais nítidos." }, 422);
+      return resp({ leitura: r.parsed_output });
+    }
+    if (corpo.tipo === "alimentacao") {
+      if (typeof corpo.imagem !== "string" || corpo.imagem.length > 6_000_000) return resp({ erro: "Foto inválida." }, 400);
+      const r = await anthropic.messages.parse({
+        model: "claude-opus-5-5",
+        max_tokens: 4000,
+        output_config: { effort: "low", format: zodOutputFormat(Alimentacao) },
+        system: "Você lê cupons e notas fiscais (NFC-e) de lanchonetes, restaurantes, padarias e lojas de conveniência no Brasil. " +
+          "Números em formato brasileiro (1.234,56) viram 1234.56. Se um valor não estiver legível, use null em vez de adivinhar.",
+        messages: [{
+          role: "user",
+          content: [
+            { type: "image", source: { type: "base64", media_type: corpo.media_type || "image/jpeg", data: corpo.imagem } },
+            { type: "text", text: "Liste cada item comprado. Pela descrição, diga se é Comida ou Bebida e o tipo. " +
+              "Quando a descrição não deixar claro (código, abreviação que não dá para entender), use categoria e tipo null: a pessoa vai responder depois." },
+          ],
+        }],
+      });
+      if (r.stop_reason === "refusal" || !r.parsed_output) return resp({ erro: "Não consegui ler a nota. Tente uma foto mais nítida." }, 422);
       return resp({ leitura: r.parsed_output });
     }
     const { tipo, imagem, media_type } = corpo;

@@ -940,7 +940,8 @@ function formDespesa(x = null) {
   const [tipoBase, sub] = String(x?.tipo || 'Manutenção').split(': ');
   abrir(`<form class="pilha" novalidate><h2>${x ? 'Editar despesa' : 'Despesa'}</h2>
     ${campo('Tipo', chips('tipo', R.TIPOS_DESPESA, tipoBase))}
-    <div id="bloco-alim">${campo('Alimentação', chips('alim', R.ALIMENTACAO, sub || 'Comida'))}</div>
+    <div id="bloco-alim" class="pilha">${campo('Alimentação', chips('alim', R.ALIMENTACAO, sub || 'Comida'))}
+      ${x ? '' : `<div class="fotos"><span>Preencher pela nota fiscal</span><label class="btn pequeno largo">${I.camera} Foto da nota<input type="file" accept="image/*" capture="environment" data-nota hidden></label><div class="dica" id="dica-nota"></div><div id="itens-nota"></div></div>`}</div>
     <div class="grade-2">${campo('Data', `<input type="date" name="data" required value="${x?.data || R.hojeLocal()}">`)}${campo('Valor R$', `<input name="valor" inputmode="numeric" data-moeda required value="${x?.valor != null ? R.dec(x.valor, 2) : ''}">`)}</div>
     ${campo('Descrição', `<input name="descricao" placeholder="ex.: troca de pastilhas" value="${esc(x?.descricao || '')}">`)}
     <details class="mais" ${x?.odometro || x?.local ? 'open' : ''}><summary>Mais detalhes</summary><div class="pilha">
@@ -952,7 +953,71 @@ function formDespesa(x = null) {
     const f = $('form', d);
     const ajusta = () => { $('#bloco-alim', d).hidden = f.querySelector('input[name=tipo]:checked')?.value !== 'Alimentação'; };
     f.querySelectorAll('input[name=tipo]').forEach((i) => i.addEventListener('change', ajusta)); ajusta();
-    ligarRodape(d, 'despesa', x, (r) => {
+    // ----- nota fiscal de alimentação -----
+    let nota = null;  // { itens: [{descricao, categoria, tipo, valor, duvida}], valor }
+    const boxItens = $('#itens-nota', d), dicaN = $('#dica-nota', d);
+    const opcoesTipo = (cat, sel) => `<option value="">tipo…</option>${(cat === 'Bebida' ? R.TIPOS_BEBIDA : R.TIPOS_COMIDA).map((t) => `<option ${t === sel ? 'selected' : ''}>${t}</option>`).join('')}`;
+    const resumoNota = () => {
+      if (!nota) return;
+      const faltam = nota.itens.filter((i) => !i.categoria).length;
+      const g = R.agrupaAlimentos(nota.itens.filter((i) => i.categoria), nota.valor);
+      const cats = Object.keys(g);
+      if (cats.length === 1) { const c = f.querySelector(`input[name=alim][value="${cats[0]}"]`); if (c) c.checked = true; }
+      const sep = $('#sep-nota', d);
+      if (sep) sep.closest('label').hidden = cats.length < 2;
+      $('#res-nota', d).textContent = faltam ? `Falta dizer o que é ${faltam === 1 ? '1 item' : faltam + ' itens'} marcado${faltam === 1 ? '' : 's'} com "?".`
+        : cats.map((c) => `${c}: ${R.reais(g[c].valor)}${g[c].tipos.length ? ' (' + g[c].tipos.join(', ') + ')' : ''}`).join(' · ');
+      if (!faltam && cats.length === 1) f.descricao.value = g[cats[0]].tipos.join(', ');
+    };
+    const montaItens = () => {
+      boxItens.innerHTML = `<ul class="lista itens-nota">${nota.itens.map((i, k) => `<li class="${i.duvida ? 'duvida' : ''}"><div class="it-desc"><b>${i.duvida ? '? ' : ''}${esc(i.descricao)}</b><span>${i.valor != null ? R.reais(i.valor) : ''}</span></div>
+          <div class="it-esc"><div class="chips">${['Comida', 'Bebida'].map((c) => `<label><input type="radio" name="cat${k}" value="${c}" ${i.categoria === c ? 'checked' : ''}><span>${c}</span></label>`).join('')}</div>
+          <select data-k="${k}" ${i.categoria ? '' : 'hidden'}>${opcoesTipo(i.categoria, i.tipo)}</select></div></li>`).join('')}</ul>
+        <label class="chave" hidden><span>Lançar comida e bebida separadas</span><input type="checkbox" id="sep-nota" checked></label>
+        <div class="fraco" id="res-nota"></div>`;
+      nota.itens.forEach((i, k) => {
+        boxItens.querySelectorAll(`input[name=cat${k}]`).forEach((r) => r.addEventListener('change', () => {
+          i.categoria = r.value; i.tipo = null;
+          const sel = boxItens.querySelector(`select[data-k="${k}"]`); sel.innerHTML = opcoesTipo(i.categoria, null); sel.hidden = false;
+          resumoNota();
+        }));
+      });
+      boxItens.querySelectorAll('select[data-k]').forEach((sel) => sel.addEventListener('change', () => { nota.itens[+sel.dataset.k].tipo = sel.value || null; resumoNota(); }));
+      resumoNota();
+    };
+    d.querySelector('input[data-nota]')?.addEventListener('change', async (ev) => {
+      const inp = ev.target, arq = inp.files?.[0]; inp.value = ''; if (!arq) return;
+      dicaN.textContent = 'Lendo a nota…'; boxItens.innerHTML = ''; inp.closest('label').setAttribute('aria-disabled', 'true');
+      try {
+        const l = await D.lerNotaAlimentacao(await preparaFoto(arq));
+        if (l.data && /^\d{4}-\d{2}-\d{2}$/.test(l.data)) f.data.value = l.data;
+        if (l.valor != null) f.valor.value = R.dec(l.valor, 2);
+        if (l.estabelecimento) { f.local.value = l.estabelecimento; f.local.closest('details').open = true; }
+        const itens = (l.itens || []).filter((i) => i.categoria !== 'Outro').map((i) => ({ ...i, duvida: !i.categoria }));
+        if (!itens.length) { dicaN.textContent = 'Não achei os itens na nota. Preencha à mão.' + (l.observacao ? ' ' + l.observacao : ''); return; }
+        nota = { itens, valor: l.valor };
+        const nd = itens.filter((i) => i.duvida).length;
+        dicaN.textContent = (nd ? `Não entendi ${nd === 1 ? '1 item' : nd + ' itens'} da nota: diga se é comida ou bebida.` : 'Lido. Confira os itens antes de salvar.') + (l.observacao ? ' ' + l.observacao : '');
+        montaItens();
+      } catch (e) { dicaN.textContent = e.message; }
+      finally { inp.closest('label').removeAttribute('aria-disabled'); }
+    });
+    ligarRodape(d, 'despesa', x, async (r) => {
+      if (r.tipo === 'Alimentação' && nota) {
+        if (nota.itens.some((i) => !i.categoria)) { aviso('Diga se cada item marcado com "?" é comida ou bebida.', true); return null; }
+        const g = R.agrupaAlimentos(nota.itens, R.num(r.valor) ?? nota.valor);
+        const cats = Object.keys(g);
+        const base = { data: r.data, veiculo_id: r.veiculo_id || vId || null, odometro: R.num(r.odometro) != null ? Math.round(R.num(r.odometro)) : null, local: r.local?.trim() || null };
+        if (!r.data) { aviso('Informe a data.', true); return null; }
+        if (cats.length > 1 && $('#sep-nota', d)?.checked) {
+          // grava a bebida aqui e devolve a comida para o salvamento normal
+          await D.salvar('despesas', { ...base, tipo: 'Alimentação: Bebida', valor: g.Bebida.valor, descricao: g.Bebida.tipos.join(', ') || null });
+          return { ...base, tipo: 'Alimentação: Comida', valor: g.Comida.valor, descricao: g.Comida.tipos.join(', ') || null };
+        }
+        const cat = cats.length === 1 ? cats[0] : (r.alim || 'Comida');
+        const tipos = [...new Set(Object.values(g).flatMap((x) => x.tipos))];
+        return { ...base, tipo: 'Alimentação: ' + cat, valor: R.num(r.valor) ?? nota.valor, descricao: r.descricao?.trim() || tipos.join(', ') || null };
+      }
       if (r.tipo === 'Alimentação') r.tipo = 'Alimentação: ' + (r.alim || 'Comida');
       const valor = R.num(r.valor);
       if (!r.data || valor == null) { aviso('Informe a data e o valor.', true); return null; }
