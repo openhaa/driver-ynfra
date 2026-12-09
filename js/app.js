@@ -114,11 +114,13 @@ const leForm = (f) => Object.fromEntries(new FormData(f).entries());
 
 // ---------- dados ----------
 async function recarregar() { Object.assign(E, await D.carregarTudo()); }
+// Hora da despesa: a informada; nas antigas (sem hora), a hora em que foi lançada.
+const horaDespesa = (x) => (x.hora ? String(x.hora).slice(0, 5) : x.criado_em && R.hojeLocal(new Date(x.criado_em)) === x.data ? R.horaLocal(new Date(x.criado_em)) : '');
 function todosItens() {
   return [
     ...E.abastecimentos.map((x) => ({ t: 'abast', x, data: x.data, hora: x.hora || '', valor: Number(x.valor) })),
     ...E.corridas.map((x) => ({ t: 'corrida', x, data: x.data, hora: x.inicio || '', valor: Number(x.valor) + Number(x.gorjeta || 0) })),
-    ...E.despesas.map((x) => ({ t: 'despesa', x, data: x.data, hora: '', valor: Number(x.valor) })),
+    ...E.despesas.map((x) => ({ t: 'despesa', x, data: x.data, hora: horaDespesa(x), valor: Number(x.valor) })),
     ...E.jornadas.filter((x) => x.fim).map((x) => ({ t: 'jornada', x, data: R.hojeLocal(new Date(x.inicio)), hora: R.horaLocal(new Date(x.inicio)), valor: 0 })),
   ].sort((a, b) => (b.data + b.hora).localeCompare(a.data + a.hora));
 }
@@ -164,7 +166,7 @@ function itemHtml(it) {
     <div class="det"><div class="t">${esc(t)}</div><div class="o">${esc(o)}</div></div>
     <div class="tot">${km != null ? km.toLocaleString('pt-BR') + ' km' : '—'}</div></li>`;
   } else {
-    t = x.tipo; o = [x.descricao, x.local].filter(Boolean).join(' · ');
+    t = x.tipo; o = [horaDespesa(x), x.descricao, x.local].filter(Boolean).join(' · ');
   }
   const cls = it.t === 'abast' ? 'abast' : it.t === 'corrida' ? 'corrida' : 'despesa';
   const sinal = it.t === 'corrida' ? '+' : '−';
@@ -252,7 +254,9 @@ function formJornada(j = null, op = {}) {
     ${fechando ? `${campo('Fim', `<input type="datetime-local" name="fim" value="${j?.fim ? R.paraLocal(j.fim) : agoraLocal}">`)}
       ${campo('Km no painel ao terminar', `<input name="km_fim" inputmode="numeric" placeholder="${j?.km_inicio != null ? 'começou com ' + j.km_inicio.toLocaleString('pt-BR') : 'km do painel'}" value="${j?.km_fim ?? ''}">`)}
       <div class="metrica" id="j-resumo"></div>` : ''}
-    ${j && (j.pausas || []).length ? `<div class="fraco">Pausas: ${R.duracaoCurta((j.pausas || []).reduce((s, p) => s + Math.max(0, new Date(p.fim || Date.now()) - new Date(p.ini)), 0))} no total, já descontadas.</div>` : ''}
+    ${j ? `<div class="campo"><span>Pausas</span><div class="pilha" id="j-pausas" style="gap:8px"></div>
+      <button type="button" class="btn pequeno fantasma" id="j-add-pausa" style="margin-top:8px">+ Adicionar pausa</button>
+      <div class="fraco" id="j-pausas-tot" style="margin-top:6px"></div></div>` : ''}
     ${!j ? '<div class="fraco">Esqueceu de iniciar na hora? Ajuste o início acima.</div>' : ''}
     <div class="acoes">${j?.id && !op.encerrar ? '<button type="button" class="btn perigo esq" id="apagar">Apagar</button>' : ''}<button type="button" class="btn fantasma" id="cancelar">Cancelar</button><button class="btn primario" id="salvar">${!j ? 'Iniciar' : op.encerrar ? 'Encerrar' : 'Salvar'}</button></div></form>`, (d) => {
     const f = $('form', d);
@@ -260,10 +264,41 @@ function formJornada(j = null, op = {}) {
     const resumo = () => {
       const el = $('#j-resumo', d); if (!el) return;
       const ini = f.inicio?.value ? R.deLocal(f.inicio.value) : j.inicio;
-      const t = R.tempoJornada({ ...j, inicio: ini, fim: R.deLocal(f.fim.value) || new Date().toISOString(), pausas: (j?.pausas || []).map((p) => ({ ...p, fim: p.fim || R.deLocal(f.fim.value) })) });
+      const t = R.tempoJornada({ ...j, inicio: ini, fim: R.deLocal(f.fim.value) || new Date().toISOString(), pausas: lePausas().filter((p) => p.ini).map((p) => ({ ...p, fim: p.fim || R.deLocal(f.fim.value) })) });
       const ki = R.num(f.km_inicio?.value) ?? j?.km_inicio, kf = R.num(f.km_fim.value);
       el.innerHTML = `<div class="rotulo">Resumo</div><div class="valor">${R.duracaoCurta(t)}</div><div class="sub">${ki != null && kf != null ? (kf >= ki ? (kf - ki).toLocaleString('pt-BR') + ' km rodados' : 'Km final menor que o inicial') : 'informe o km final para ver os km rodados'}</div>`;
     };
+    // Editor de pausas: cada linha tem início e fim (fim vazio = pausa ainda em andamento, só na última).
+    const caixa = $('#j-pausas', d);
+    const linhaPausa = (p = {}) => {
+      const el = document.createElement('div'); el.className = 'grade-2 j-pausa'; el.style.cssText = 'grid-template-columns:1fr 1fr auto;align-items:end;gap:6px';
+      el.innerHTML = `<label class="campo" style="margin:0"><span>De</span><input type="time" data-p="ini" value="${p.ini ? R.horaLocal(new Date(p.ini)) : ''}"></label>
+        <label class="campo" style="margin:0"><span>Até</span><input type="time" data-p="fim" value="${p.fim ? R.horaLocal(new Date(p.fim)) : ''}"></label>
+        <button type="button" class="btn pequeno fantasma" data-p="tirar" aria-label="Tirar pausa">✕</button>`;
+      $('[data-p="tirar"]', el).onclick = () => { el.remove(); totPausas(); resumo(); };
+      el.querySelectorAll('input').forEach((i) => i.addEventListener('input', () => { totPausas(); resumo(); }));
+      caixa.appendChild(el);
+    };
+    // Hora (HH:MM) -> data/hora completa: o dia do início da jornada; se ficar antes de "depois", vai para o dia seguinte.
+    const horaEm = (hm, depois) => {
+      if (!hm) return null;
+      const base = new Date(depois); const [h, m] = hm.split(':').map(Number);
+      const d = new Date(base.getFullYear(), base.getMonth(), base.getDate(), h, m);
+      if (d < base && (base - d) > 60e3) d.setDate(d.getDate() + 1);
+      return d.toISOString();
+    };
+    const inicioAtual = () => (f.inicio?.value ? R.deLocal(f.inicio.value) : j.inicio);
+    const lePausas = () => (caixa ? [...caixa.querySelectorAll('.j-pausa')].map((el) => { const ini = horaEm($('[data-p="ini"]', el).value, inicioAtual()); return { ini, fim: ini ? horaEm($('[data-p="fim"]', el).value, ini) : null }; }) : (j?.pausas || []));
+    const totPausas = () => {
+      const el = $('#j-pausas-tot', d); if (!el) return;
+      const ps = lePausas().filter((p) => p.ini);
+      el.textContent = ps.length ? `${R.duracaoCurta(ps.reduce((s, p) => s + Math.max(0, new Date(p.fim || Date.now()) - new Date(p.ini)), 0))} de pausa no total, já descontados. Deixe "Até" vazio se ainda está em pausa.` : 'Nenhuma pausa.';
+    };
+    if (caixa) {
+      (j.pausas || []).forEach((p) => linhaPausa(p));
+      $('#j-add-pausa', d).onclick = () => { linhaPausa({ ini: new Date().toISOString(), fim: new Date().toISOString() }); totPausas(); resumo(); };
+      totPausas();
+    }
     f.querySelectorAll('input').forEach((i) => i.addEventListener('input', resumo)); resumo();
     $('#apagar', d)?.addEventListener('click', async () => {
       if (!await confirmar('Apagar jornada?', 'A jornada será apagada e não dá para desfazer.', 'Apagar')) return;
@@ -275,6 +310,20 @@ function formJornada(j = null, op = {}) {
       const reg = { ...(j?.id ? { id: j.id } : { pausas: [] }), veiculo_id: r.veiculo_id || vId || null };
       if ('inicio' in r) { if (!r.inicio) return aviso('Informe o início.', true); reg.inicio = R.deLocal(r.inicio); }
       if ('km_inicio' in r) reg.km_inicio = R.num(r.km_inicio) != null ? Math.round(R.num(r.km_inicio)) : null;
+      if (j) {
+        const ps = lePausas().filter((p) => p.ini || p.fim).sort((a, b) => new Date(a.ini || 0) - new Date(b.ini || 0));
+        const ini = reg.inicio || j.inicio;
+        for (let i = 0; i < ps.length; i++) {
+          const p = ps[i];
+          if (!p.ini) return aviso('Falta o início de uma pausa.', true);
+          if (!p.fim && (i < ps.length - 1)) return aviso('Só a última pausa pode ficar sem fim.', true);
+          if (p.fim && new Date(p.fim) <= new Date(p.ini)) return aviso('Uma pausa termina antes de começar.', true);
+          if (new Date(p.ini) < new Date(ini)) return aviso('Uma pausa começa antes do início da jornada.', true);
+          if (p.ini > new Date().toISOString()) return aviso('Uma pausa começa no futuro.', true);
+          if (i && ps[i - 1].fim && new Date(p.ini) < new Date(ps[i - 1].fim)) return aviso('Duas pausas se sobrepõem.', true);
+        }
+        reg.pausas = ps;
+      }
       if (fechando) {
         if (!r.fim) return aviso('Informe o fim.', true);
         reg.fim = R.deLocal(r.fim);
@@ -282,7 +331,8 @@ function formJornada(j = null, op = {}) {
         const ini = reg.inicio || j.inicio, ki = reg.km_inicio !== undefined ? reg.km_inicio : j.km_inicio;
         if (new Date(reg.fim) <= new Date(ini)) return aviso('O fim precisa ser depois do início.', true);
         if (reg.km_fim != null && ki != null && reg.km_fim < ki) return aviso('O km final é menor que o inicial.', true);
-        if (R.emPausa(j)) reg.pausas = j.pausas.map((p, i) => (i === j.pausas.length - 1 ? { ...p, fim: reg.fim } : p));
+        reg.pausas = (reg.pausas || []).map((p) => (p.fim ? p : { ...p, fim: reg.fim }));
+        if (reg.pausas.some((p) => new Date(p.ini) >= new Date(reg.fim))) return aviso('Há pausa depois do fim da jornada.', true);
       }
       const btn = $('#salvar', d); btn.disabled = true;
       try {
@@ -942,7 +992,8 @@ function formDespesa(x = null) {
     ${campo('Tipo', chips('tipo', R.TIPOS_DESPESA, tipoBase))}
     <div id="bloco-alim" class="pilha">${campo('Alimentação', chips('alim', R.ALIMENTACAO, sub || 'Comida'))}
       ${x ? '' : `<div class="fotos"><span>Preencher pela nota fiscal</span><label class="btn pequeno largo">${I.camera} Foto da nota<input type="file" accept="image/*" capture="environment" data-nota hidden></label><div class="dica" id="dica-nota"></div><div id="itens-nota"></div></div>`}</div>
-    <div class="grade-2">${campo('Data', `<input type="date" name="data" required value="${x?.data || R.hojeLocal()}">`)}${campo('Valor R$', `<input name="valor" inputmode="numeric" data-moeda required value="${x?.valor != null ? R.dec(x.valor, 2) : ''}">`)}</div>
+    <div class="grade-2">${campo('Data', `<input type="date" name="data" required value="${x?.data || R.hojeLocal()}">`)}${campo('Hora', `<input type="time" name="hora" value="${x ? horaDespesa(x) : R.horaLocal(new Date())}">`)}</div>
+    ${campo('Valor R$', `<input name="valor" inputmode="numeric" data-moeda required value="${x?.valor != null ? R.dec(x.valor, 2) : ''}">`)}
     ${campo('Descrição', `<input name="descricao" placeholder="ex.: troca de pastilhas" value="${esc(x?.descricao || '')}">`)}
     <details class="mais" ${x?.odometro || x?.local ? 'open' : ''}><summary>Mais detalhes</summary><div class="pilha">
       ${selVeiculo(vId)}
@@ -991,6 +1042,7 @@ function formDespesa(x = null) {
       try {
         const l = await D.lerNotaAlimentacao(await preparaFoto(arq));
         if (l.data && /^\d{4}-\d{2}-\d{2}$/.test(l.data)) f.data.value = l.data;
+        if (l.hora && /^\d{2}:\d{2}/.test(l.hora)) f.hora.value = l.hora.slice(0, 5);
         if (l.valor != null) f.valor.value = R.dec(l.valor, 2);
         if (l.estabelecimento) { f.local.value = l.estabelecimento; f.local.closest('details').open = true; }
         const itens = (l.itens || []).filter((i) => i.categoria !== 'Outro').map((i) => ({ ...i, duvida: !i.categoria }));
@@ -1007,7 +1059,7 @@ function formDespesa(x = null) {
         if (nota.itens.some((i) => !i.categoria)) { aviso('Diga se cada item marcado com "?" é comida ou bebida.', true); return null; }
         const g = R.agrupaAlimentos(nota.itens, R.num(r.valor) ?? nota.valor);
         const cats = Object.keys(g);
-        const base = { data: r.data, veiculo_id: r.veiculo_id || vId || null, odometro: R.num(r.odometro) != null ? Math.round(R.num(r.odometro)) : null, local: r.local?.trim() || null };
+        const base = { data: r.data, hora: r.hora || null, veiculo_id: r.veiculo_id || vId || null, odometro: R.num(r.odometro) != null ? Math.round(R.num(r.odometro)) : null, local: r.local?.trim() || null };
         if (!r.data) { aviso('Informe a data.', true); return null; }
         if (cats.length > 1 && $('#sep-nota', d)?.checked) {
           // grava a bebida aqui e devolve a comida para o salvamento normal
@@ -1022,7 +1074,7 @@ function formDespesa(x = null) {
       const valor = R.num(r.valor);
       if (!r.data || valor == null) { aviso('Informe a data e o valor.', true); return null; }
       return {
-        tipo: r.tipo, data: r.data, valor, descricao: r.descricao?.trim() || null, veiculo_id: r.veiculo_id || vId || null,
+        tipo: r.tipo, data: r.data, hora: r.hora || null, valor, descricao: r.descricao?.trim() || null, veiculo_id: r.veiculo_id || vId || null,
         odometro: R.num(r.odometro) != null ? Math.round(R.num(r.odometro)) : null, local: r.local?.trim() || null,
       };
     });
