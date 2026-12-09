@@ -22,7 +22,7 @@ const res = R.resumoMes('2026-11', {
   corridas: [{ data: '2026-11-02', valor: 10, gorjeta: 2, km: 5 }, { data: '2026-10-30', valor: 99 }],
   abastecimentos: ab, despesas: [{ data: '2026-11-09', valor: 50 }],
 });
-assert.deepEqual(res, { corridas: 1, ganhos: 12, km_corridas: 5, combustivel: 0, litros: 95, abastecimentos: 4, despesas: 50 });
+assert.deepEqual(res, { corridas: 1, ganhos: 12, km_corridas: 5, combustivel: 0, litros: 95, kwh: 0, abastecimentos: 4, despesas: 50 });
 console.log('ok regras');
 // localização
 assert.equal(R.distanciaM(-23.5, -47.45, -23.5, -47.45), 0);
