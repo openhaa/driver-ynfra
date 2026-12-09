@@ -14,7 +14,7 @@ const ab = [
   { id: 'c', veiculo_id: 'v', data: '2026-11-05', odometro: 1400, litros: 30, tanque_cheio: true },
   { id: 'd', veiculo_id: 'v', data: '2026-11-07', odometro: 1700, litros: 25, tanque_cheio: true },
 ];
-assert.deepEqual(R.consumos(ab), { c: { km: 400, litros: 40, kml: 10 }, d: { km: 300, litros: 25, kml: 12 } });
+assert.deepEqual(R.consumos(ab), { c: { km: 400, litros: 40, kml: 10, tipo: null }, d: { km: 300, litros: 25, kml: 12, tipo: null } });
 assert.equal(R.ultimoOdometro('v', ab, [{ veiculo_id: 'v', odometro: 1750 }]), 1750);
 assert.equal(R.somaHora('23:50', 20), '00:10');
 
