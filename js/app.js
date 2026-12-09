@@ -991,6 +991,7 @@ function formDespesa(x = null) {
   abrir(`<form class="pilha" novalidate><h2>${x ? 'Editar despesa' : 'Despesa'}</h2>
     ${campo('Tipo', chips('tipo', R.TIPOS_DESPESA, tipoBase))}
     <div id="bloco-alim" class="pilha">${campo('Alimentação', chips('alim', R.ALIMENTACAO, sub || 'Comida'))}
+      <div class="campo" id="itens-alim"><span>Itens</span><div class="pilha" id="ia-linhas" style="gap:6px"></div><button type="button" class="btn pequeno fantasma" id="ia-add" style="margin-top:6px">+ Item</button></div>
       ${x ? '' : `<div class="fotos"><span>Preencher pela nota fiscal</span><label class="btn pequeno largo">${I.camera} Foto da nota<input type="file" accept="image/*" capture="environment" data-nota hidden></label><div class="dica" id="dica-nota"></div><div id="itens-nota"></div></div>`}</div>
     <div class="grade-2">${campo('Data', `<input type="date" name="data" required value="${x?.data || R.hojeLocal()}">`)}${campo('Hora', `<input type="time" name="hora" value="${x ? horaDespesa(x) : R.horaLocal(new Date())}">`)}</div>
     ${campo('Valor R$', `<input name="valor" inputmode="numeric" data-moeda required value="${x?.valor != null ? R.dec(x.valor, 2) : ''}">`)}
@@ -1004,6 +1005,39 @@ function formDespesa(x = null) {
     const f = $('form', d);
     const ajusta = () => { $('#bloco-alim', d).hidden = f.querySelector('input[name=tipo]:checked')?.value !== 'Alimentação'; };
     f.querySelectorAll('input[name=tipo]').forEach((i) => i.addEventListener('change', ajusta)); ajusta();
+    // ----- itens da alimentação à mão (quantidade + tipo); escreve a descrição "2× Salgado, Refrigerante" -----
+    const iaBox = $('#ia-linhas', d);
+    const catAtual = () => f.querySelector('input[name=alim]:checked')?.value || 'Comida';
+    const listaTipos = () => (catAtual() === 'Bebida' ? R.TIPOS_BEBIDA : R.TIPOS_COMIDA);
+    let iaExtra = [];  // partes da descrição que não são tipo conhecido (ficam no fim)
+    const iaLinha = (q = 1, t = '') => {
+      const el = document.createElement('div'); el.className = 'ia-linha'; el.style.cssText = 'display:grid;grid-template-columns:4.2em 1fr auto;gap:6px;align-items:center';
+      const ops = [...new Set([...listaTipos(), ...(t ? [t] : [])])];
+      el.innerHTML = `<input type="number" min="1" step="1" inputmode="numeric" data-ia="q" value="${q}" aria-label="Quantidade" style="text-align:center">
+        <select data-ia="t"><option value="">tipo…</option>${ops.map((o) => `<option ${o === t ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>
+        <button type="button" class="btn pequeno fantasma" aria-label="Tirar item">✕</button>`;
+      $('button', el).onclick = () => { el.remove(); iaEscreve(); };
+      el.querySelectorAll('input,select').forEach((i) => i.addEventListener('input', iaEscreve));
+      iaBox.appendChild(el);
+    };
+    const iaEscreve = () => {
+      const partes = [...iaBox.querySelectorAll('.ia-linha')].map((el) => {
+        const t = $('[data-ia=t]', el).value, q = Math.max(1, Math.round(R.num($('[data-ia=q]', el).value) || 1));
+        return t ? (q > 1 ? `${q}× ${t}` : t) : null;
+      }).filter(Boolean);
+      f.descricao.value = [...partes, ...iaExtra].join(', ');
+    };
+    const iaMonta = () => {
+      iaBox.innerHTML = ''; iaExtra = [];
+      for (const p of String(f.descricao.value || '').split(',').map((z) => z.trim()).filter(Boolean)) {
+        const m = p.match(/^(\d+)\s*[×x]\s*(.+)$/i); const q = m ? +m[1] : 1, t = (m ? m[2] : p).trim();
+        if ([...R.TIPOS_COMIDA, ...R.TIPOS_BEBIDA].includes(t)) iaLinha(q, t); else iaExtra.push(p);
+      }
+      if (!iaBox.children.length) iaLinha();
+    };
+    $('#ia-add', d).onclick = () => { iaLinha(); };
+    f.querySelectorAll('input[name=alim]').forEach((r) => r.addEventListener('change', () => { if (!$('#itens-alim', d).hidden) { iaEscreve(); iaMonta(); } }));
+    iaMonta();
     // ----- nota fiscal de alimentação -----
     let nota = null;  // { itens: [{descricao, categoria, tipo, valor, duvida}], valor }
     const boxItens = $('#itens-nota', d), dicaN = $('#dica-nota', d);
@@ -1048,7 +1082,7 @@ function formDespesa(x = null) {
         if (l.estabelecimento) { f.local.value = l.estabelecimento; f.local.closest('details').open = true; }
         const itens = (l.itens || []).filter((i) => i.categoria !== 'Outro').map((i) => ({ ...i, duvida: !i.categoria }));
         if (!itens.length) { dicaN.textContent = 'Não achei os itens na nota. Preencha à mão.' + (l.observacao ? ' ' + l.observacao : ''); return; }
-        nota = { itens, valor: l.valor };
+        nota = { itens, valor: l.valor }; $("#itens-alim", d).hidden = true;
         const nd = itens.filter((i) => i.duvida).length;
         dicaN.textContent = (nd ? `Não entendi ${nd === 1 ? '1 item' : nd + ' itens'} da nota: diga se é comida ou bebida.` : 'Lido. Confira os itens antes de salvar.') + (l.observacao ? ' ' + l.observacao : '');
         montaItens();
