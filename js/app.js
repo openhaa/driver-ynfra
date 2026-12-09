@@ -1021,7 +1021,7 @@ function formDespesa(x = null) {
       if (!faltam && cats.length === 1) f.descricao.value = g[cats[0]].tipos.join(', ');
     };
     const montaItens = () => {
-      boxItens.innerHTML = `<ul class="lista itens-nota">${nota.itens.map((i, k) => `<li class="${i.duvida ? 'duvida' : ''}"><div class="it-desc"><b>${i.duvida ? '? ' : ''}${esc(i.descricao)}</b><span>${i.valor != null ? R.reais(i.valor) : ''}</span></div>
+      boxItens.innerHTML = `<ul class="lista itens-nota">${nota.itens.map((i, k) => `<li class="${i.duvida ? 'duvida' : ''}"><div class="it-desc"><b>${i.duvida ? '? ' : ''}${esc(i.descricao)}</b><span><input type="number" min="1" step="1" inputmode="numeric" data-q="${k}" value="${Math.max(1, Math.round(R.num(i.quantidade) || 1))}" aria-label="Quantidade" style="width:3.2em;padding:2px 4px;margin-right:6px;text-align:center">un · ${i.valor != null ? R.reais(i.valor) : ''}</span></div>
           <div class="it-esc"><div class="chips">${['Comida', 'Bebida'].map((c) => `<label><input type="radio" name="cat${k}" value="${c}" ${i.categoria === c ? 'checked' : ''}><span>${c}</span></label>`).join('')}</div>
           <select data-k="${k}" ${i.categoria ? '' : 'hidden'}>${opcoesTipo(i.categoria, i.tipo)}</select></div></li>`).join('')}</ul>
         <label class="chave" hidden><span>Lançar comida e bebida separadas</span><input type="checkbox" id="sep-nota" checked></label>
@@ -1033,6 +1033,7 @@ function formDespesa(x = null) {
           resumoNota();
         }));
       });
+      boxItens.querySelectorAll('input[data-q]').forEach((q) => q.addEventListener('input', () => { nota.itens[+q.dataset.q].quantidade = Math.max(1, Math.round(R.num(q.value) || 1)); resumoNota(); }));
       boxItens.querySelectorAll('select[data-k]').forEach((sel) => sel.addEventListener('change', () => { nota.itens[+sel.dataset.k].tipo = sel.value || null; resumoNota(); }));
       resumoNota();
     };

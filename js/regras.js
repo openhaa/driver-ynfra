@@ -9,11 +9,14 @@ export function agrupaAlimentos(itens, total) {
   const g = {};
   for (const i of itens) {
     const c = i.categoria === 'Bebida' ? 'Bebida' : 'Comida';
-    const x = (g[c] ||= { valor: 0, tipos: [] });
+    const x = (g[c] ||= { valor: 0, tipos: [], qtd: {} });
     x.valor += num(i.valor) || 0;
     const t = i.tipo && i.tipo !== 'Outro' ? i.tipo : null;
-    if (t && !x.tipos.includes(t)) x.tipos.push(t);
+    const q = Math.max(1, Math.round(num(i.quantidade) || 1));
+    if (t) x.qtd[t] = (x.qtd[t] || 0) + q;
   }
+  // "2× Salgado, Refrigerante": a quantidade aparece quando passa de 1.
+  for (const x of Object.values(g)) x.tipos = Object.entries(x.qtd).map(([t, q]) => (q > 1 ? `${q}× ${t}` : t));
   // Diferença entre o total da nota e a soma dos itens (desconto, taxa) fica na categoria maior.
   const soma = Object.values(g).reduce((s, x) => s + x.valor, 0), t = num(total);
   if (t != null && soma > 0 && Math.abs(t - soma) >= 0.01) { const maior = Object.values(g).sort((a, b) => b.valor - a.valor)[0]; maior.valor += t - soma; }
