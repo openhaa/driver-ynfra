@@ -44,3 +44,8 @@ assert.equal(R.mascaraValor('123456'), '1.234,56');
 assert.equal(R.mascaraValor('0,00'), '');
 assert.equal(R.num(R.mascaraValor('123456')), 1234.56);
 console.log('ok máscara');
+
+assert.equal(R.postoParecido('Auto Posto Tigre', ['Posto Ituano', 'Auto Posto Tigre De Itu']), 'Auto Posto Tigre De Itu');
+assert.equal(R.postoParecido('Posto Ipiranga', ['Posto Ituano']), null);
+assert.deepEqual(R.postosFrequentes([{ posto: 'A', data: '2026-01-01' }, { posto: 'B', data: '2026-02-01' }, { posto: 'B', data: '2026-01-01' }], [{ nome: 'C' }]).map((p) => p.nome), ['B', 'A', 'C']);
+console.log('ok postos conhecidos');

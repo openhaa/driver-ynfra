@@ -600,6 +600,7 @@ function formAbast(x = null, op = {}) {
   const doTipo = E.abastecimentos.filter((a) => R.ehEletrico(a.combustivel) === rec);
   const ultimo = [...doTipo].reverse().find((a) => !vId || a.veiculo_id === vId);
   const comb = rec ? R.ELETRICO : (x?.combustivel || ultimo?.combustivel || v?.combustivel_padrao || 'Etanol');
+  const meusPostos = rec ? [] : R.postosFrequentes(doTipo, E.postos, 8);
   const nomesPostos = [...new Set([...(rec ? ['Casa'] : E.postos.map((p) => p.nome)), ...doTipo.map((a) => a.posto).filter(Boolean)])].sort();
   const odoAnt = R.ultimoOdometro(vId, [...E.abastecimentos.filter((a) => a.id !== x?.id), ...odoJornadas()], E.despesas);
   const fotos = rec ? FOTOS.filter(([k]) => k !== 'bomba') : FOTOS;
@@ -629,13 +630,15 @@ function formAbast(x = null, op = {}) {
     <div class="grade-3">
       ${campo(rec ? 'R$/kWh' : 'Preço/L', `<input name="preco_litro" inputmode="numeric" data-moeda value="${x?.preco_litro != null ? R.dec(x.preco_litro, 2) : ''}">`)}
       ${campo(rec ? 'kWh' : 'Litros', `<input name="litros" inputmode="decimal" value="${x?.litros != null ? R.dec(x.litros, 2) : ''}">`)}
-      ${campo('Total R$', `<input name="valor" inputmode="numeric" data-moeda value="${x?.valor != null ? R.dec(x.valor, 2) : ''}">`)}
+      ${campo('Total R$', `<input name="valor" inputmode="numeric" data-moeda value="${x?.valor != null ? R.dec(Number(x.valor) + (Number(x.desconto) || 0), 2) : ''}">`)}
     </div>
     <div class="fraco">Preencha dois dos três; o terceiro é calculado.${rec ? ' Recarga em casa: use o preço do kWh da conta de luz.' : ''}</div>
+    <div class="grade-2">${campo('Desconto R$', `<input name="desconto" inputmode="numeric" data-moeda placeholder="0,00" value="${Number(x?.desconto) > 0 ? R.dec(x.desconto, 2) : ''}">`)}<div class="campo"><span>Valor pago</span><div class="fraco" id="pago" style="padding:10px 0;font-weight:600">—</div></div></div>
     <label class="chave"><span>${rec ? 'Carga completa (100%)' : 'Tanque cheio'}</span><input type="checkbox" name="tanque_cheio" ${x ? (x.tanque_cheio ? 'checked' : '') : 'checked'}></label>
     <label class="campo"><span>${rec ? 'Local da recarga' : 'Posto'}</span><div class="com-botao"><input name="posto" list="postos" autocomplete="off" value="${esc(x?.posto || '')}"><button type="button" class="btn" id="localizar" aria-label="Achar ${rec ? 'o eletroposto' : 'o posto'} pela localização">${I.pino}</button></div><datalist id="postos">${nomesPostos.map((p) => `<option value="${esc(p)}">`).join('')}</datalist></label>
     <div class="dica" id="dica-posto"></div><div class="chips" id="sug-postos">${rec ? '<button type="button" class="btn pequeno" data-p="Casa">Casa</button>' : ''}</div>
     <div class="posto-info" id="posto-info"></div>
+    ${!rec && meusPostos.length ? `<div class="campo"><span>Seus postos</span><div class="chips" id="meus-postos">${meusPostos.map((p) => `<button type="button" class="btn pequeno fantasma" data-p="${esc(p.nome)}">${esc(p.nome)}</button>`).join('')}</div></div>` : ''}
     ${campoPagamento(['Pix', 'Débito', 'Crédito', 'Dinheiro', 'Crédito + Dinheiro'], x?.pagamento)}
     <details class="mais" ${x?.obs ? 'open' : ''}><summary>Mais detalhes</summary><div class="pilha">
       ${campo('Observação', `<textarea name="obs">${esc(x?.obs || '')}</textarea>`)}
@@ -663,6 +666,13 @@ function formAbast(x = null, op = {}) {
       if (f[n].value === '') ordem.splice(ordem.indexOf(n), 1);
       recalcula();
     }));
+    const mostraPago = () => {
+      const c = R.completaAbastecimento({ preco_litro: f.preco_litro.value, litros: f.litros.value, valor: f.valor.value });
+      const desc = R.num(f.desconto.value) || 0;
+      $('#pago', d).textContent = c.valor == null ? '—' : R.reais(Math.max(0, c.valor - desc)) + (desc ? ` (R$ ${R.dec(desc, 2)} de desconto)` : '');
+    };
+    ['preco_litro', 'litros', 'valor', 'desconto'].forEach((n) => f[n].addEventListener('input', () => setTimeout(mostraPago)));
+    mostraPago();
     f.odometro.addEventListener('input', () => {
       const o = R.num(f.odometro.value);
       $('#dica-odo', d).textContent = o && odoAnt ? (o > odoAnt ? `+${(o - odoAnt).toLocaleString('pt-BR')} km desde o último registro` : 'Menor que o último odômetro registrado') : '';
@@ -727,7 +737,7 @@ function formAbast(x = null, op = {}) {
       } else info.innerHTML = '';
     };
     f.posto.addEventListener('input', () => { extraPosto = null; mostraInfo(); });
-    const ligaSug = () => sug.querySelectorAll('[data-p]').forEach((b) => { b.onclick = () => { f.posto.value = b.dataset.p; extraPosto = null; mostraInfo(); }; });
+    const ligaSug = () => d.querySelectorAll('#sug-postos [data-p], #meus-postos [data-p]').forEach((b) => { b.onclick = () => { f.posto.value = b.dataset.p; extraPosto = null; mostraInfo(); }; });
     ligaSug();
     const localizar = async (modo) => {
       // modo: 'novo' (abre o formulário), 'salvo' (edição com posição gravada), 'botao'
@@ -748,6 +758,10 @@ function formAbast(x = null, op = {}) {
       // Nada no raio normal: tenta de novo mais longe (GPS pode ter errado o ponto).
       if (!falhou && !mapa.length && !cad.length && !hist.length && raio < 1200) {
         try { mapa = await buscaPostosOsm(ponto.lat, ponto.lng, tipo, 1200); } catch { /* fica sem */ }
+      }
+      if (!rec) {
+        const conhecidos = [...new Set([...E.postos.map((p) => p.nome), ...doTipo.map((a) => a.posto).filter(Boolean)])];
+        mapa = mapa.map((p) => { const k = R.postoParecido(p.nome, conhecidos); return k ? { ...p, nome: k, mapa: p.nome, historico: true } : p; });
       }
       const lista = R.juntaPostos(cad, hist, mapa).slice(0, 6);
       const manter = modo === 'salvo' || (modo === 'novo' && f.posto.value);
@@ -821,7 +835,9 @@ function formAbast(x = null, op = {}) {
       return {
         data: r.data, hora: r.hora || null, veiculo_id: r.veiculo_id || null, combustivel: rec ? R.ELETRICO : r.combustivel,
         odometro: R.num(r.odometro) != null ? Math.round(R.num(r.odometro)) : null,
-        preco_litro: c.preco_litro, litros: c.litros, valor: c.valor, tanque_cheio: !!r.tanque_cheio,
+        preco_litro: c.preco_litro, litros: c.litros, tanque_cheio: !!r.tanque_cheio,
+        // valor = o que foi pago (total da bomba menos o desconto); o desconto fica guardado à parte.
+        valor: Math.round((c.valor - (R.num(r.desconto) || 0)) * 100) / 100, desconto: R.num(r.desconto) || 0,
         posto, pagamento: pagamentoDe(r), obs: r.obs?.trim() || null,
         ...(E.postosAtivo ? { posto_id: postoId } : {}),
         ...(!x && local ? { lat: local.lat, lng: local.lng, precisao: local.precisao ?? null } : {}),

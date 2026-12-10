@@ -218,6 +218,31 @@ export function postosNominatim(json, lat, lng) {
     .filter((p) => p.nome).sort((a, b) => a.distancia - b.distancia);
 }
 
+// Postos que a pessoa já usou (histórico do Drivvo incluído) e os cadastrados, dos mais usados aos menos.
+export function postosFrequentes(abastecimentos, postos = [], n = 8) {
+  const m = {};
+  for (const a of abastecimentos) {
+    const nome = (a.posto || '').trim(); if (!nome || ehEletrico(a.combustivel)) continue;
+    const x = (m[nome.toLowerCase()] ||= { nome, vezes: 0, ultima: '' });
+    x.vezes++; if ((a.data || '') > x.ultima) x.ultima = a.data;
+  }
+  for (const p of postos) m[p.nome.toLowerCase()] ||= { nome: p.nome, vezes: 0, ultima: '' };
+  return Object.values(m).sort((a, b) => b.vezes - a.vezes || b.ultima.localeCompare(a.ultima)).slice(0, n);
+}
+
+// Liga o nome de um posto no mapa a um nome que a pessoa já usa ("Auto Posto Tigre" -> "Auto Posto Tigre De Itu").
+const COMUNS = new Set(['posto', 'postos', 'auto', 'ltda', 'comercio', 'derivados', 'petroleo', 'combustiveis', 'combustivel', 'servicos', 'rede', 'eireli', 'sem', 'nome', 'brasil', 'distribuidora', 'abastecimento']);
+const palavras = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !COMUNS.has(w));
+export function postoParecido(nome, conhecidos) {
+  const ws = new Set(palavras(nome)); if (!ws.size) return null;
+  let melhor = null, pontos = 0;
+  for (const k of conhecidos) {
+    const c = palavras(k).filter((w) => ws.has(w)).length;
+    if (c > pontos) { melhor = k; pontos = c; }
+  }
+  return melhor;
+}
+
 // Junta listas de postos sem repetir nomes (a primeira lista tem prioridade).
 export function juntaPostos(...listas) {
   const vistos = new Set(), out = [];
