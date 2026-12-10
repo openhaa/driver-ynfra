@@ -257,7 +257,8 @@ export function postosOsm(json, lat, lng) {
     const t = el.tags || {};
     const p = el.lat != null ? el : el.center; if (!p) continue;
     const marca = t.brand && t.name && !t.name.toLowerCase().includes(t.brand.toLowerCase()) ? ` (${t.brand})` : '';
-    const nome = (t.name || t.brand || t.operator || '').trim(); if (!nome) continue;
+    // Muitos postos no mapa não têm nome: mostra pela rua para não sumirem da lista.
+    const nome = (t.name || t.brand || t.operator || '').trim() || ('Posto sem nome' + (t['addr:street'] ? ' · ' + t['addr:street'] : ''));
     const completo = nome + marca;
     if (vistos.has(completo.toLowerCase())) continue; vistos.add(completo.toLowerCase());
     lista.push({ nome: completo, distancia: distanciaM(lat, lng, p.lat, p.lon) });

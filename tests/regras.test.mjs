@@ -34,7 +34,7 @@ const osm = { elements: [
   { type: 'way', center: { lat: -23.5001, lon: -47.45 }, tags: { amenity: 'fuel', brand: 'Shell' } },
   { type: 'node', lat: -23.5, lon: -47.45, tags: { amenity: 'fuel' } },
 ] };
-assert.deepEqual(R.postosOsm(osm, -23.5, -47.45).map((p) => p.nome), ['Shell', 'Auto Posto Marechal (Ipiranga)']);
+assert.deepEqual(R.postosOsm(osm, -23.5, -47.45).map((p) => p.nome), ['Posto sem nome', 'Shell', 'Auto Posto Marechal (Ipiranga)']);
 console.log('ok localização');
 
 assert.equal(R.mascaraValor('1'), '0,01');

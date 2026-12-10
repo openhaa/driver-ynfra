@@ -436,7 +436,7 @@ function telaAjustes() {
 
 // ---------- postos pelo mapa (OpenStreetMap, gratuito, sem chave) ----------
 // Duas fontes ao mesmo tempo: Overpass (às vezes fica lotado) e Nominatim. Vale a que responder.
-const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
+const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
 async function buscaOverpass(lat, lng, amenity, raio) {
   const q = `[out:json][timeout:8];(node(around:${raio},${lat},${lng})[amenity=${amenity}];way(around:${raio},${lat},${lng})[amenity=${amenity}];);out center tags;`;
   return Promise.any(OVERPASS.map(async (url) => {
@@ -463,12 +463,23 @@ async function enderecoDoPonto(lat, lng) {
   const j = await r.json();
   return R.enderecoCurto(j.address) || j.display_name || null;
 }
-const pegaGps = () => new Promise((ok, erro) => {
-  if (!navigator.geolocation) return erro(Object.assign(new Error('Este aparelho não informa a localização.'), { code: 0 }));
-  navigator.geolocation.getCurrentPosition((p) => ok({ lat: p.coords.latitude, lng: p.coords.longitude, precisao: Math.round(p.coords.accuracy) }), erro,
-    { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 });
-});
-const erroGps = (e) => (e?.code === 1 ? 'Localização negada. Libere em Ajustes › Privacidade › Serviços de Localização › Safari.' : e?.code === 0 ? e.message : 'Não foi possível achar a localização.');
+// GPS: tenta o preciso; se demorar (sob a cobertura do posto é comum), aceita o aproximado.
+const gpsUmaVez = (opc) => new Promise((ok, erro) => navigator.geolocation.getCurrentPosition(
+  (p) => ok({ lat: p.coords.latitude, lng: p.coords.longitude, precisao: Math.round(p.coords.accuracy) }), erro, opc));
+const pegaGps = async () => {
+  if (!navigator.geolocation) throw Object.assign(new Error('Este aparelho não informa a localização.'), { code: 0 });
+  try { return await gpsUmaVez({ enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }); }
+  catch (e) {
+    if (e?.code === 1) throw e;
+    return gpsUmaVez({ enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 });
+  }
+};
+const erroGps = (e) => (e?.code === 1 ? 'Localização negada para o site. No iPhone: Ajustes › Privacidade e Segurança › Serviços de Localização › Sites do Safari › "Durante o Uso" (e, no Safari, aA › Ajustes do Site › Localização › Permitir).'
+  : e?.code === 0 ? e.message
+  : e?.code === 3 ? 'O GPS demorou demais para responder. Toque no pino de novo.'
+  : 'O aparelho não conseguiu achar a localização (GPS desligado ou sem sinal). Toque no pino de novo.');
+// Raio da busca: no mínimo 400 m, maior quando o GPS está impreciso (até 1,5 km).
+const raioBusca = (precisao) => Math.min(1500, Math.max(400, (precisao || 0) + 200));
 
 // Garante que o posto escolhido está no cadastro; aprende a posição dele quando ainda não tem.
 async function garantirPosto(nome, local, extra) {
@@ -727,18 +738,26 @@ function formAbast(x = null, op = {}) {
         try { ponto = await pegaGps(); } catch (e) { dica.textContent = erroGps(e) + ' Digite o nome do posto.'; return; }
         if (!x) local = ponto;
       }
-      const cad = rec ? [] : R.postosPerto(E.postos, ponto.lat, ponto.lng, 400);
-      const conhecido = rec ? null : R.postoConhecido(E.abastecimentos, ponto.lat, ponto.lng);
+      const raio = raioBusca(ponto.precisao);
+      const cad = rec ? [] : R.postosPerto(E.postos, ponto.lat, ponto.lng, raio);
+      const conhecido = rec ? null : R.postoConhecido(E.abastecimentos, ponto.lat, ponto.lng, Math.max(250, Math.min(ponto.precisao || 0, 600)));
       const hist = conhecido ? [{ nome: conhecido.nome, distancia: conhecido.distancia, historico: true }] : [];
       let mapa = [], falhou = false;
-      try { mapa = await buscaPostosOsm(ponto.lat, ponto.lng, rec ? 'charging_station' : 'fuel'); } catch { falhou = true; }
+      const tipo = rec ? 'charging_station' : 'fuel';
+      try { mapa = await buscaPostosOsm(ponto.lat, ponto.lng, tipo, raio); } catch { falhou = true; }
+      // Nada no raio normal: tenta de novo mais longe (GPS pode ter errado o ponto).
+      if (!falhou && !mapa.length && !cad.length && !hist.length && raio < 1200) {
+        try { mapa = await buscaPostosOsm(ponto.lat, ponto.lng, tipo, 1200); } catch { /* fica sem */ }
+      }
       const lista = R.juntaPostos(cad, hist, mapa).slice(0, 6);
       const manter = modo === 'salvo' || (modo === 'novo' && f.posto.value);
-      if (lista.length && !manter && (lista[0].cadastrado || lista[0].historico || lista[0].distancia <= 150)) f.posto.value = lista[0].nome;
+      const perto = Math.max(150, Math.min(ponto.precisao || 0, 300));
+      if (lista.length && !manter && (lista[0].cadastrado || lista[0].historico || lista[0].distancia <= perto)) f.posto.value = lista[0].nome;
       const p0 = lista[0];
       dica.textContent = !lista.length
         ? (falhou ? 'O mapa não respondeu agora. Digite o nome ou cadastre o posto.' : `Nenhum ${rec ? 'eletroposto' : 'posto'} no mapa aqui perto. Digite o nome ou cadastre o posto para ele aparecer da próxima vez.`)
-        : `${p0.cadastrado ? 'Posto cadastrado' : p0.historico ? 'Posto onde você já abasteceu' : 'Mais perto no mapa'}: ${p0.nome} (${p0.distancia} m). Toque para escolher:`;
+        : `${p0.cadastrado ? 'Posto cadastrado' : p0.historico ? 'Posto onde você já abasteceu' : 'Mais perto no mapa'}: ${p0.nome} (${p0.distancia} m). Toque para escolher:`
+          + (ponto.precisao > 150 ? ` (GPS com precisão de ${ponto.precisao} m)` : '');
       sug.innerHTML = (rec ? '<button type="button" class="btn pequeno" data-p="Casa">Casa</button>' : '')
         + lista.map((p) => `<button type="button" class="btn pequeno" data-p="${esc(p.nome)}">${esc(p.nome)} · ${p.distancia} m</button>`).join('')
         + (!rec && E.postosAtivo ? `<button type="button" class="btn pequeno fantasma" id="cad-aqui">${I.mais} Cadastrar posto</button>` : '');
