@@ -4,6 +4,31 @@ export const TIPOS_DESPESA = ['Troca de óleo', 'Manutenção', 'Pneus', 'Freios
 export const ALIMENTACAO = ['Comida', 'Bebida'];
 export const TIPOS_COMIDA = ['Refeição', 'Lanche', 'Salgado', 'Doce', 'Fruta', 'Outro'];
 export const TIPOS_BEBIDA = ['Água', 'Café', 'Refrigerante', 'Suco', 'Energético', 'Isotônico', 'Chá', 'Outro'];
+// Unidade do item: 'un' (contado), 'kg' (peso) ou 'L' (volume).
+export const UNIDADES = ['un', 'kg', 'L'];
+export const unidadeItem = (u) => UNIDADES.find((x) => x.toLowerCase() === String(u || '').trim().toLowerCase()) || 'un';
+// Quantidade válida para a unidade: inteira (mínimo 1) em 'un'; até 3 casas em kg e L (null se vazia).
+// Não usa num(): lá "0.206" vira 206, porque o ponto conta como milhar.
+export function qtdItem(q, un) {
+  const n = typeof q === 'number' ? q : parseFloat(String(q ?? '').trim().replace(',', '.'));
+  if (unidadeItem(un) === 'un') return Math.max(1, Math.round(n) || 1);
+  return n > 0 ? Math.round(n * 1000) / 1000 : null;
+}
+// "2× Salgado", "Refrigerante" (1 un), "0,206 kg Doce". Peso não informado: só o tipo.
+export function textoItem(q, un, tipo) {
+  const u = unidadeItem(un), n = qtdItem(q, u);
+  if (u === 'un') return n > 1 ? `${n}× ${tipo}` : tipo;
+  return n ? `${n.toLocaleString('pt-BR', { maximumFractionDigits: 3, useGrouping: false })} ${u} ${tipo}` : tipo;
+}
+// Caminho de volta: descrição → [{ q, un, tipo, texto }]. A vírgula decimal ("0,206") não separa itens.
+export function leItens(descricao) {
+  return String(descricao || '').split(/,(?!\d)/).map((z) => z.trim()).filter(Boolean).map((texto) => {
+    const c = texto.match(/^(\d+)\s*[×x]\s*(.+)$/i); if (c) return { q: +c[1], un: 'un', tipo: c[2].trim(), texto };
+    const p = texto.match(/^(\d+(?:[.,]\d+)?)\s*(kg|l)\s+(.+)$/i);
+    if (p) { const un = unidadeItem(p[2]); return { q: qtdItem(p[1], un), un, tipo: p[3].trim(), texto }; }
+    return { q: 1, un: 'un', tipo: texto, texto };
+  });
+}
 // Soma os itens da nota por categoria (Comida/Bebida) e junta os tipos: {Comida: {valor, tipos:[...]}, ...}.
 export function agrupaAlimentos(itens, total) {
   const g = {};
@@ -12,11 +37,12 @@ export function agrupaAlimentos(itens, total) {
     const x = (g[c] ||= { valor: 0, tipos: [], qtd: {} });
     x.valor += num(i.valor) || 0;
     const t = i.tipo && i.tipo !== 'Outro' ? i.tipo : null;
-    const q = Math.max(1, Math.round(num(i.quantidade) || 1));
-    if (t) x.qtd[t] = (x.qtd[t] || 0) + q;
+    // Unidades diferentes não se somam: 2 doces e 0,206 kg de doce ficam separados.
+    const un = unidadeItem(i.unidade);
+    if (t) { const k = un + ' ' + t; (x.qtd[k] ||= { q: 0, un, t }).q += qtdItem(i.quantidade, un) || 0; }
   }
-  // "2× Salgado, Refrigerante": a quantidade aparece quando passa de 1.
-  for (const x of Object.values(g)) x.tipos = Object.entries(x.qtd).map(([t, q]) => (q > 1 ? `${q}× ${t}` : t));
+  // "2× Salgado, Refrigerante, 0,206 kg Doce": em unidades, a quantidade aparece quando passa de 1.
+  for (const x of Object.values(g)) x.tipos = Object.values(x.qtd).map(({ q, un, t }) => textoItem(q, un, t));
   // Diferença entre o total da nota e a soma dos itens (desconto, taxa) fica na categoria maior.
   const soma = Object.values(g).reduce((s, x) => s + x.valor, 0), t = num(total);
   if (t != null && soma > 0 && Math.abs(t - soma) >= 0.01) { const maior = Object.values(g).sort((a, b) => b.valor - a.valor)[0]; maior.valor += t - soma; }

@@ -57,7 +57,8 @@ const Alimentacao = z.object({
   pagamento: z.enum(["Pix", "Débito", "Crédito", "Dinheiro"]).nullable(),
   itens: z.array(z.object({
     descricao: z.string().describe("descrição do item como está na nota"),
-    quantidade: z.number().nullable().describe("quantidade comprada do item em unidades (ex.: 2 para 2 UN); 1 se a nota não mostrar ou se for vendido por peso (kg)"),
+    quantidade: z.number().nullable().describe("quantidade como está na nota, na unidade do campo unidade: 2 para 2 UN; 0.206 para 0,206 KG. Gramas viram kg e ml vira L. 1 se a nota não mostrar; null se for por peso ou volume e não der para ler"),
+    unidade: z.enum(["un", "kg", "L"]).describe("unidade de venda na nota: kg para item por peso (KG, G), L para item por volume (L, ML), un para os demais (UN, PC, CX...) ou se a nota não mostrar. O tamanho da embalagem na descrição (ex.: REFRI 350ML) não conta: é un"),
     categoria: z.enum(["Comida", "Bebida", "Outro"]).nullable().describe("null se a descrição não deixa claro (ex.: código ou abreviação sem sentido)"),
     tipo: z.string().nullable().describe("Comida: " + TIPOS_COMIDA.join(", ") + ". Bebida: " + TIPOS_BEBIDA.join(", ") + ". null se não der para saber"),
     valor: z.number().nullable().describe("valor total do item em R$ (quantidade × unitário, com desconto)"),
