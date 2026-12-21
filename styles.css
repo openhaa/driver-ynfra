@@ -136,6 +136,9 @@ input, select, textarea {
 }
 input:focus, select:focus, textarea:focus { border-color: var(--azul); box-shadow: 0 0 0 3px rgba(122, 34, 229, .22); }
 input[type="date"], input[type="time"] { -webkit-appearance: none; appearance: none; min-width: 0; }
+dialog .grade-2 input[type="date"] { padding-inline: 6px; }
+input::-webkit-date-and-time-value { white-space: nowrap; }
+.calc .dica:empty { min-height: 0; margin-top: 0; }
 input.calculado { color: var(--ciano); }
 .grade-3.so-um { grid-template-columns: 1fr; }
 textarea { min-height: 70px; resize: vertical; }
@@ -178,7 +181,9 @@ details.mais[open] summary { margin-bottom: 10px; }
 .fab svg { width: 30px; height: 30px; }
 
 dialog {
-  width: min(560px, calc(100vw - 16px)); max-height: calc(100dvh - 24px); overflow: auto; margin: auto;
+  /* Fica entre a barra de status (ou Dynamic Island) e a barra de baixo do iPhone. */
+  top: calc(var(--topo) + 8px); bottom: calc(var(--baixo) + 8px);
+  width: min(560px, calc(100vw - 16px)); max-height: calc(100dvh - var(--topo) - var(--baixo) - 16px); overflow: auto; margin: auto;
   background: var(--dialogo); color: var(--texto); border: 1px solid var(--borda); border-radius: 20px; padding: 18px; box-shadow: var(--sombra);
 }
 dialog::backdrop { background: rgba(4, 6, 16, .72); backdrop-filter: blur(3px); }
