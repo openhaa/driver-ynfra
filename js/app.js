@@ -157,7 +157,7 @@ function itemHtml(it) {
   } else if (it.t === 'corrida') {
     t = `${x.app}${x.tipo ? ' ' + x.tipo : ''} · ${x.inicio}`;
     o = [x.km != null ? R.dec(x.km, 1) + ' km' : '', x.minutos ? x.minutos + ' min' : '', x.cliente, x.pagamento].filter(Boolean).join(' · ');
-    if (Number(x.gorjeta)) sub = 'gorjeta ' + R.reais(x.gorjeta);
+    sub = [Number(x.gorjeta) ? 'gorjeta ' + R.reais(x.gorjeta) : '', Number(x.pedagio) ? 'pedágio −' + R.reais(x.pedagio) : ''].filter(Boolean).join(' · ');
   } else if (it.t === 'jornada') {
     t = 'Jornada · ' + R.duracaoCurta(R.tempoJornada(x));
     o = [`${R.horaLocal(new Date(x.inicio))}–${R.horaLocal(new Date(x.fim))}`, (x.pausas || []).length ? (x.pausas.length + (x.pausas.length === 1 ? ' pausa' : ' pausas')) : '', quem(x)].filter(Boolean).join(' · ');
@@ -203,7 +203,7 @@ function consumosCache() {
 
 // ---------- jornada de trabalho ----------
 const minhaJornada = () => [...E.jornadas].reverse().find((j) => !j.fim && (D.modoLocal || !j.criado_por || j.criado_por === E.usuario?.email));
-const odoJornadas = () => E.jornadas.flatMap((j) => [{ veiculo_id: j.veiculo_id, odometro: j.km_inicio }, { veiculo_id: j.veiculo_id, odometro: j.km_fim }]).filter((x) => x.odometro != null);
+const odoJornadas = () => [...E.jornadas, ...E.corridas].flatMap((j) => [{ veiculo_id: j.veiculo_id, odometro: j.km_inicio }, { veiculo_id: j.veiculo_id, odometro: j.km_fim }]).filter((x) => x.odometro != null);
 const ultimoKm = (vId, semId) => R.ultimoOdometro(vId, [...E.abastecimentos, ...odoJornadas().filter(() => true)].filter((a) => a.id == null || a.id !== semId), E.despesas);
 let tCron = null;
 function cartaoJornada() {
@@ -359,14 +359,14 @@ function telaInicio() {
     <div class="atalhos">
       ${eletricoPadrao() ? `<button class="atalho principal-a c-azul" data-novo="abast">${I.raio}<b>Recarregar</b><small>kWh, valor e km</small></button>` : `<button class="atalho principal-a c-azul" data-novo="abast">${I.bomba}<b>Abastecer</b><small>combustível, litros e km</small></button>`}
       <button class="atalho c-violeta" data-novo="corrida" data-app="99">${I.carro}<b>Corrida 99</b><small>ou Lalamove, iFood · por print</small></button>
-      <button class="atalho c-ciano" data-novo="corrida" data-app="Particular">${I.pessoa}<b>Particular</b><small>cliente e pagamento</small></button>
+      <button class="atalho c-ciano" data-novo="corrida" data-app="Particular">${I.pessoa}<b>Particular</b><small>horário, km e pedágio</small></button>
       <button class="atalho c-amarelo" data-novo="despesa">${I.chave}<b>Despesa</b><small>óleo, pneu, lavagem…</small></button>
     </div>
     <section class="cartao">
       <h3>${esc(nomeMes(mes))}</h3>
       <div class="grade-2 resumo-4">
         <div class="metrica"><div class="rotulo">Combustível</div><div class="valor">${R.reais(res.combustivel)}</div><div class="sub">${res.abastecimentos} abastec. · ${R.dec(res.litros, 1)} L${res.kwh ? ' · ' + R.dec(res.kwh, 0) + ' kWh' : ''}</div></div>
-        <div class="metrica"><div class="rotulo">Despesas</div><div class="valor">${R.reais(res.despesas)}</div><div class="sub">manutenção e outros</div></div>
+        <div class="metrica"><div class="rotulo">Despesas</div><div class="valor">${R.reais(res.despesas)}</div><div class="sub">manutenção, pedágio e outros</div></div>
         <div class="metrica"><div class="rotulo">Corridas lançadas</div><div class="valor">${R.reais(res.ganhos)}</div><div class="sub">${res.corridas} ${res.corridas === 1 ? 'corrida' : 'corridas'} (99 e particular)</div></div>
         <div class="metrica"><div class="rotulo">Último consumo</div><div class="valor">${ultimoKml ? R.dec(cons[ultimoKml.id].kml, 1) + ' ' + R.unidadeConsumo(ultimoKml.combustivel) : '—'}</div><div class="sub">${odo ? 'odômetro ' + odo.toLocaleString('pt-BR') + ' km' : 'informe o odômetro'}</div></div>
       </div>
@@ -577,7 +577,8 @@ function ligarRodape(d, t, x, montarRegistro) {
       fechar(); await recarregar(); render();
       let msg = x?.id ? 'Alterado' : 'Salvo';
       if (t === 'abast') { const c = consumosCache()[salvo.id]; if (c) msg += ` · ${R.dec(c.kml, 1)} ${R.unidadeConsumo(salvo.combustivel)}`; }
-      aviso(msg);
+      if (t === 'corrida' && salvo._perdidas?.length) aviso('Corrida salva, mas sem km inicial/final e pedágio: falta rodar banco/008-corrida-particular.sql no Supabase.', true);
+      else aviso(msg);
     } catch (e) { console.error(e); aviso(e.message || 'Não foi possível salvar.', true); btn.disabled = false; }
   };
 }
@@ -929,8 +930,17 @@ function formCorrida(x = {}) {
   abrir(`<form class="pilha" novalidate><h2>${editando ? 'Editar corrida' : appNome === 'Particular' ? 'Corrida particular' : 'Corrida ' + esc(appNome)}</h2>
     ${campo('App', chips('app', R.APPS, appNome))}
     ${editando ? '' : `<div class="fotos" id="bloco-print"><span>Preencher pelo print do app (pode escolher vários)</span><label class="btn pequeno largo">${I.camera} Escolher prints<input type="file" accept="image/*" multiple data-print hidden></label><div class="dica" id="dica-print"></div><div id="lista-print"></div></div>`}
-    <div class="grade-2">${campo('Data', `<input type="date" name="data" required value="${x.data || R.hojeLocal()}">`)}${campo('Início', `<input type="time" name="inicio" required value="${x.inicio || R.horaLocal()}">`)}</div>
-    <div class="grade-3">
+    <div class="grade-2">${campo('Data', `<input type="date" name="data" required value="${x.data || R.hojeLocal()}">`)}${campo('Início', `<input type="time" name="inicio" value="${x.inicio || (appNome === 'Particular' ? '' : R.horaLocal())}">`)}</div>
+    <div id="bloco-km" class="pilha">
+      <div class="grade-2">${campo('Fim', `<input type="time" name="fim" value="${x.fim || ''}">`)}<div id="vaga-min"></div></div>
+      <div class="grade-3">
+        ${campo('Km inicial', `<input name="km_inicio" inputmode="decimal" placeholder="hodômetro" value="${x.km_inicio != null ? R.dec(x.km_inicio, x.km_inicio % 1 ? 1 : 0) : ''}">`)}
+        ${campo('Km final', `<input name="km_fim" inputmode="decimal" placeholder="hodômetro" value="${x.km_fim != null ? R.dec(x.km_fim, x.km_fim % 1 ? 1 : 0) : ''}">`)}
+        <div id="vaga-km"></div>
+      </div>
+      <div class="dica" id="dica-part" aria-live="polite"></div>
+    </div>
+    <div class="grade-3" id="linha-ganho">
       ${campo('Ganho R$', `<input name="valor" inputmode="numeric" data-moeda required value="${x.valor != null ? R.dec(x.valor, 2) : ''}">`)}
       ${campo('Km', `<input name="km" inputmode="decimal" value="${x.km != null ? R.dec(x.km, 1) : ''}">`)}
       ${campo('Minutos', `<input name="minutos" inputmode="numeric" value="${x.minutos ?? ''}">`)}
@@ -939,7 +949,10 @@ function formCorrida(x = {}) {
       ${campoPagamento(R.PAGAMENTOS, x.pagamento)}
       ${campo('Gorjeta R$', `<input name="gorjeta" inputmode="numeric" data-moeda value="${Number(x.gorjeta) ? R.dec(x.gorjeta, 2) : ''}">`)}
     </div>
-    <div id="bloco-part">${campo('Cliente', `<input name="cliente" value="${esc(x.cliente || '')}">`)}</div>
+    <div id="bloco-part" class="grade-2">
+      ${campo('Pedágio R$ (gasto)', `<input name="pedagio" inputmode="numeric" data-moeda value="${Number(x.pedagio) ? R.dec(x.pedagio, 2) : ''}">`)}
+      ${campo('Cliente', `<input name="cliente" value="${esc(x.cliente || '')}">`)}
+    </div>
     <details class="mais" ${x.pago_usuario || x.tipo || x.obs ? 'open' : ''}><summary>Mais detalhes</summary><div class="pilha">
       ${campo('Pago pelo passageiro R$ (a taxa do app é a diferença)', `<input name="pago_usuario" inputmode="numeric" data-moeda value="${x.pago_usuario != null ? R.dec(x.pago_usuario, 2) : ''}">`)}
       ${campo('Categoria', `<input name="tipo" placeholder="Pop, Pop Expresso, Comfort…" value="${esc(x.tipo || '')}">`)}
@@ -948,7 +961,48 @@ function formCorrida(x = {}) {
     </div></details>
     ${rodape(editando ? x : null)}</form>`, (d) => {
     const f = $('form', d);
-    const ajusta = () => { if (!editando) $('h2', d).textContent = f.app.value === 'Particular' ? 'Corrida particular' : f.app.value === 'iFood' || f.app.value === 'Lalamove' ? 'Entrega ' + f.app.value : 'Corrida ' + f.app.value; $('#bloco-part', d).hidden = f.app.value !== 'Particular'; if ($('#bloco-print', d)) $('#bloco-print', d).hidden = f.app.value === 'Particular'; };
+    const particular = () => f.app.value === 'Particular';
+    // ----- particular: início, fim e minutos se completam; km sai do hodômetro ou é digitado -----
+    const cMin = f.minutos.closest('label'), cKm = f.km.closest('label'), linhaGanho = $('#linha-ganho', d);
+    const digitado = (n) => (f[n].classList.contains('calculado') ? '' : f[n].value);
+    const poe = (n, v) => { if (digitado(n)) return; f[n].value = v ?? ''; f[n].classList.toggle('calculado', v != null && v !== ''); };
+    const calcula = (n, v) => { f[n].classList.add('calculado'); poe(n, v); };
+    const contaTempo = (origem) => {
+      if (digitado('inicio') && digitado('fim') && digitado('minutos')) f[origem === 'minutos' ? 'fim' : 'minutos'].classList.add('calculado');
+      const t = R.completaTempo({ inicio: digitado('inicio'), fim: digitado('fim'), minutos: digitado('minutos') }, f.data.value === R.hojeLocal() ? R.horaLocal() : null);
+      ['inicio', 'fim', 'minutos'].forEach((n) => poe(n, t[n]));
+    };
+    const contaKm = () => {
+      const km = R.kmRodados(f.km_inicio.value, f.km_fim.value);
+      if (km != null) calcula('km', R.dec(km, km % 1 ? 1 : 0)); else poe('km', null);
+    };
+    const mostraDica = () => {
+      const a = R.num(f.km_inicio.value), b = R.num(f.km_fim.value), km = R.kmRodados(a, b), kmD = R.num(f.km.value), m = R.num(f.minutos.value);
+      $('#dica-part', d).textContent = [
+        f.inicio.value && f.fim.value && m != null ? `${f.inicio.value} às ${f.fim.value}${f.fim.value < f.inicio.value ? ' do dia seguinte' : ''}: ${R.duracaoCurta(m * 60000)}` : '',
+        a != null && b != null && b < a ? 'o km final está menor que o inicial' : km != null && kmD != null && kmD !== km ? `pelo hodômetro seriam ${R.dec(km, 1)} km` : '',
+      ].filter(Boolean).join(' · ') || 'Preencha início e fim, ou só os minutos. Km pelo hodômetro ou digitado.';
+    };
+    ['inicio', 'fim', 'minutos', 'km_inicio', 'km_fim', 'km', 'data'].forEach((n) => f[n].addEventListener('input', () => {
+      if (n !== 'data') f[n].classList.remove('calculado');
+      if (!particular()) return;
+      if (n.startsWith('km')) { if (n !== 'km' || !f.km.value) contaKm(); } else contaTempo(n);
+      mostraDica();
+    }));
+    const trocaApp = () => {
+      const p = particular();
+      $('#bloco-km', d).hidden = !p;
+      if (p) { $('#vaga-min', d).append(cMin); $('#vaga-km', d).append(cKm); } else linhaGanho.append(cKm, cMin);
+      linhaGanho.classList.toggle('so-um', p);
+      if (!editando && !inicioMexido) { f.inicio.value = p ? '' : R.horaLocal(); f.inicio.classList.remove('calculado'); }
+      if (p) {
+        if (f.inicio.value && f.fim.value) f.minutos.classList.add('calculado');
+        contaTempo('inicio'); mostraDica();
+      }
+    };
+    let inicioMexido = false;
+    f.inicio.addEventListener('input', () => { inicioMexido = true; });
+    const ajusta = () => { trocaApp(); if (!editando) $('h2', d).textContent = f.app.value === 'Particular' ? 'Corrida particular' : f.app.value === 'iFood' || f.app.value === 'Lalamove' ? 'Entrega ' + f.app.value : 'Corrida ' + f.app.value; $('#bloco-part', d).hidden = f.app.value !== 'Particular'; if ($('#bloco-print', d)) $('#bloco-print', d).hidden = f.app.value === 'Particular'; };
     // ----- leitura de prints -----
     const inpPrint = d.querySelector('input[data-print]');
     const dicaP = $('#dica-print', d), listaP = $('#lista-print', d);
@@ -1005,14 +1059,18 @@ function formCorrida(x = {}) {
     });
     f.querySelectorAll('input[name=app]').forEach((i) => i.addEventListener('change', ajusta)); ajusta();
     ligarRodape(d, 'corrida', editando ? x : null, (r) => {
-      const valor = R.num(r.valor);
+      const valor = R.num(r.valor), part = r.app === 'Particular';
+      if (part && !r.inicio && (r.fim || r.minutos)) { aviso('Informe também a hora de início ou de fim da corrida.', true); return null; }
       if (!r.data || !r.inicio || valor == null) { aviso('Informe data, início e ganho.', true); return null; }
+      const kmIni = part ? R.num(r.km_inicio) : null, kmFim = part ? R.num(r.km_fim) : null;
+      if (kmIni != null && kmFim != null && kmFim < kmIni) { aviso('O km final está menor que o inicial.', true); return null; }
       const minutos = R.num(r.minutos);
       return {
         app: r.app, data: r.data, inicio: r.inicio, minutos: minutos != null ? Math.round(minutos) : null,
         fim: minutos != null ? R.somaHora(r.inicio, minutos) : null, km: R.num(r.km), valor,
         gorjeta: R.num(r.gorjeta) || 0, pago_usuario: R.num(r.pago_usuario), pagamento: pagamentoDe(r),
-        cliente: r.app === 'Particular' ? (r.cliente?.trim() || null) : null, tipo: r.tipo?.trim() || null,
+        km_inicio: kmIni, km_fim: kmFim, pedagio: part ? R.num(r.pedagio) || 0 : 0,
+        cliente: part ? (r.cliente?.trim() || null) : null, tipo: r.tipo?.trim() || null,
         veiculo_id: r.veiculo_id || vId || null, obs: r.obs?.trim() || null,
       };
     });

@@ -656,15 +656,19 @@
 <div class="grupo" id="cad-lanc"><div class="grupo-h"><h2 class="grupo-t">Lançamentos</h2><p class="grupo-d">Corridas particulares, abastecimentos, despesas e checklist.</p></div>
 <section class="card" id="particular">
     <h2>Lançar corrida particular</h2>
-    <details class="info"><summary>Como usar</summary><p class="note">Para corridas fora dos apps (particular, LalaMove ou outra). Entram em todo o painel como as demais. Ficam salvas só para você. Use <b>Repetir</b> numa corrida da lista para lançar de novo o mesmo cliente com um clique.</p></details>
+    <details class="info"><summary>Como usar</summary><p class="note">Para corridas fora dos apps (particular, LalaMove ou outra). Entram em todo o painel como as demais. Ficam salvas só para você. Os minutos saem do início e do término, e os km saem do hodômetro inicial e final; se preferir, digite os minutos ou os km direto. O pedágio entra nos gastos (se a mesma passagem vier na fatura da NuTag, não conta duas vezes). Use <b>Repetir</b> numa corrida da lista para lançar de novo o mesmo cliente com um clique.</p></details>
     <form class="faixas fr-form" id="cp-form">
       <input type="hidden" name="id" id="cp-id">
       <label for="cp-data">Data<input id="cp-data" name="data" type="date" required></label>
       <label for="cp-ini">Início<input id="cp-ini" name="inicio" type="time" required></label>
-      <label for="cp-fim">Término<input id="cp-fim" name="fim" type="time" required></label>
-      <label for="cp-km">Km (total)<input id="cp-km" name="km" type="number" min="0" step="0.1" required></label>
+      <label for="cp-fim">Término<input id="cp-fim" name="fim" type="time"></label>
+      <label for="cp-min">Minutos<input id="cp-min" name="minutos" type="number" min="0" max="1439" step="1" placeholder="calculado"></label>
+      <label for="cp-kmi">Km inicial (hodômetro)<input id="cp-kmi" name="km_inicio" type="number" min="0" step="0.1"></label>
+      <label for="cp-kmf">Km final (hodômetro)<input id="cp-kmf" name="km_fim" type="number" min="0" step="0.1"></label>
+      <label for="cp-km">Km rodados<input id="cp-km" name="km" type="number" min="0" step="0.1" placeholder="calculado" required></label>
       <label for="cp-valor">Valor cobrado (R$)<input id="cp-valor" name="valor" type="number" min="0" step="0.01" required></label>
       <label for="cp-gorj">Gorjeta (R$)<input id="cp-gorj" name="gorjeta" type="number" min="0" step="0.01"></label>
+      <label for="cp-ped">Pedágio (gasto, R$)<input id="cp-ped" name="pedagio" type="number" min="0" step="0.01"></label>
       <label for="cp-pag">Pagamento<select id="cp-pag" name="pagamento"><option>Pix</option><option>Dinheiro</option><option>Cartão</option><option>Fiado</option></select></label>
       <label for="cp-app">Tipo<select id="cp-app" name="app"><option>Particular</option><option>LalaMove</option><option>99</option><option>Outro</option></select></label>
       <label for="cp-cli">Cliente<input id="cp-cli" name="cliente" maxlength="80" list="cp-clientes"></label>
@@ -676,7 +680,7 @@
       <button type="button" class="reset" id="cp-novo">Limpar</button>
     </form>
     <h3 class="h3">Lançadas por você</h3>
-    <div class="tablewrap"><table data-source="corridas_manuais" data-row-key="id"><thead><tr><th data-field="data">Data</th><th data-field="inicio">Início</th><th data-field="app">Tipo</th><th data-field="cliente">Cliente</th><th class="num" data-field="km">Km</th><th class="num" data-field="duracao_min">Min</th><th class="num" data-field="recebido">Recebido</th><th data-field="pagamento">Pagamento</th><th></th></tr></thead><tbody data-draw="t-cpart"></tbody></table></div>
+    <div class="tablewrap"><table data-source="corridas_manuais" data-row-key="id"><thead><tr><th data-field="data">Data</th><th data-field="inicio">Início</th><th data-field="app">Tipo</th><th data-field="cliente">Cliente</th><th class="num" data-field="km">Km</th><th class="num" data-field="duracao_min">Min</th><th class="num" data-field="recebido">Recebido</th><th class="num" data-field="pedagio">Pedágio</th><th data-field="pagamento">Pagamento</th><th></th></tr></thead><tbody data-draw="t-cpart"></tbody></table></div>
     <p class="note fr-aviso" hidden>Não foi possível salvar. Tente de novo.</p>
   </section>
 <section class="card" id="cr-lancar">
@@ -1344,27 +1348,38 @@
   dash.calc('corridas',{title:'Todas as corridas',description:'Corridas do arquivo (planilha + arquivo oficial da Uber + coleta diária) mais as corridas particulares lançadas no painel. Lançadas: duração = término − início (passando da meia-noite soma 24 h); recebido = valor cobrado + gorjeta.',inputs:['corridas_arquivo','corridas_manuais'],fn:(arq,man)=>{const ja=new Set(arq.filter(a=>a.app==='99').map(a=>a.data+'|'+a.inicio));return arq.concat((man||[]).filter(r=>r.data&&r.inicio&&!(r.app==='99'&&ja.has(r.data+'|'+r.inicio))).map(r=>{
     let dur=minDe(r.fim)-minDe(r.inicio);if(!(dur>=0))dur+=24*60;if(!isFinite(dur))dur=0;const v=+r.valor||0,g=+r.gorjeta||0;
     return {id:'m_'+r.id,data:r.data,dia_semana:new Date(r.data+'T12:00:00').getDay(),hora:+r.inicio.slice(0,2),inicio:r.inicio,duracao_min:dur,km:+r.km||0,motorista:r.motorista||'André',carro:r.carro||'Versa',app:r.app||'Particular',tipo:r.tipo||(r.app==='LalaMove'?'LalaMove':r.app==='99'?'99Pop':'Particular'),
-      pagamento:r.pagamento||'Pix',pago_usuario:+r.pago_usuario||v+g,tarifa:v,taxa_app:+r.pago_usuario>v?+(r.pago_usuario-v).toFixed(2):0,dinamico:0,promocao:0,pedagio:0,prioridade:0,espera:0,deslocamento:0,adic_combustivel:0,gorjeta:g,recebido:+(v+g).toFixed(2),fonte:'painel'};}));}});
+      pagamento:r.pagamento||'Pix',pago_usuario:+r.pago_usuario||v+g,tarifa:v,taxa_app:+r.pago_usuario>v?+(r.pago_usuario-v).toFixed(2):0,dinamico:0,promocao:0,pedagio:0,prioridade:0,espera:0,deslocamento:0,adic_combustivel:0,gorjeta:g,pedagio_gasto:+r.pedagio||0,recebido:+(v+g).toFixed(2),fonte:'painel'};}));}});
   const opts=(name,src)=>dash.draw(name,(sel)=>{const d=dash.data(src);const cur=sel.value;const vals=d.status==='ok'?d.data.filter(v=>v.ativo!=='nao').map(v=>v.nome):[];sel.replaceChildren(...vals.map(v=>new Option(v,v)));if(cur&&vals.includes(cur))sel.value=cur;});
   opts('cp-veic','veiculos');opts('cp-mot','motoristas');
   dash.draw('cp-clientes',(dl)=>{const d=dash.data('corridas_manuais');dl.replaceChildren(...(d.status==='ok'?[...new Set(d.data.map(r=>r.cliente).filter(Boolean))].sort():[]).map(c=>{const o=document.createElement('option');o.value=c;return o;}));});
-  dash.draw('t-cpart',(tb)=>{const d=dash.data('corridas_manuais');tb.replaceChildren();if(d.status==='loading')return;if(d.status!=='ok'){const td=tb.insertRow().insertCell();td.colSpan=9;td.className='fail';td.textContent='Esta tabela não carregou.';return;}
-    const rs=d.data.slice().sort((a,b)=>(b.data+b.inicio)<(a.data+a.inicio)?-1:1);if(!rs.length){const td=tb.insertRow().insertCell();td.colSpan=9;td.className='note';td.textContent='Nenhuma corrida lançada ainda.';return;}
+  dash.draw('t-cpart',(tb)=>{const d=dash.data('corridas_manuais');tb.replaceChildren();if(d.status==='loading')return;if(d.status!=='ok'){const td=tb.insertRow().insertCell();td.colSpan=10;td.className='fail';td.textContent='Esta tabela não carregou.';return;}
+    const rs=d.data.slice().sort((a,b)=>(b.data+b.inicio)<(a.data+a.inicio)?-1:1);if(!rs.length){const td=tb.insertRow().insertCell();td.colSpan=10;td.className='note';td.textContent='Nenhuma corrida lançada ainda.';return;}
     rs.forEach(r=>{const tr=tb.insertRow();let dur=minDe(r.fim)-minDe(r.inicio);if(dur<0)dur+=1440;
-      [[dt(r.data)],[r.inicio],[r.app||'Particular'],[r.cliente||'—'],[num(+r.km,1),'num'],[num(dur),'num'],[brl((+r.valor||0)+(+r.gorjeta||0)),'num'],[r.pagamento||'—']].forEach(([t,c])=>{const td=tr.insertCell();if(c)td.className=c;td.textContent=t;});
+      [[dt(r.data)],[r.inicio],[r.app||'Particular'],[r.cliente||'—'],[num(+r.km,1),'num'],[num(dur),'num'],[brl((+r.valor||0)+(+r.gorjeta||0)),'num'],[+r.pedagio?brl(+r.pedagio):'—','num'],[r.pagamento||'—']].forEach(([t,c])=>{const td=tr.insertCell();if(c)td.className=c;td.textContent=t;});
       const td=tr.insertCell();[['Repetir','rep'],['Editar','ed'],['Apagar','del']].forEach(([l,a])=>{const b=document.createElement('button');b.type='button';b.className='mini'+(a==='del'?'':' mini-n');b.textContent=l;b.dataset.acao=a;b.dataset.id=r.id;td.append(b,' ');});});});
   const form=document.getElementById('cp-form');if(!form)return;
   const hoje=()=>{const d=new Date();return new Date(d.getTime()-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);};
   const limpar=()=>{form.reset();form.querySelector('#cp-id').value='';form.querySelector('#cp-data').value=hoje();form.querySelector('#cp-salvar').textContent='Salvar corrida';};
   limpar();
-  const preenche=(r,edit)=>{['data','inicio','fim','km','valor','gorjeta','pagamento','app','cliente','carro','motorista','obs'].forEach(k=>{const e=form.querySelector(`[name=${k}]`);if(e&&r[k]!=null)e.value=r[k];});
-    form.querySelector('#cp-id').value=edit?r.id:'';if(!edit){form.querySelector('#cp-data').value=hoje();form.querySelector('#cp-ini').value='';form.querySelector('#cp-fim').value='';}
+  // Término e minutos se completam; km sai do hodômetro. Digitar minutos ou km direto também vale.
+  const el=k=>form.querySelector('#cp-'+k);const hhmm=m=>{m=((m%1440)+1440)%1440;return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');};
+  function tempo(origem){const i=el('ini').value,f=el('fim').value,m=el('min').value;
+    if(origem==='min'){if(m!==''&&i)el('fim').value=hhmm(minDe(i)+Math.round(+m));return;}
+    if(i&&f)el('min').value=(minDe(f)-minDe(i)+1440)%1440;else if(origem==='ini'&&i&&m!=='')el('fim').value=hhmm(minDe(i)+Math.round(+m));}
+  ['ini','fim','min'].forEach(k=>el(k).addEventListener('input',()=>tempo(k)));
+  const kmHod=()=>{const a=el('kmi').value,b=el('kmf').value;el('kmf').setCustomValidity(a!==''&&b!==''&&+b<+a?'O km final está menor que o inicial.':'');if(a!==''&&b!==''&&+b>=+a)el('km').value=+(b-a).toFixed(1);};
+  ['kmi','kmf'].forEach(k=>el(k).addEventListener('input',kmHod));
+  el('ini').addEventListener('input',()=>el('fim').setCustomValidity(''));['fim','min'].forEach(k=>el(k).addEventListener('input',()=>el('fim').setCustomValidity('')));
+  const preenche=(r,edit)=>{['data','inicio','fim','km_inicio','km_fim','km','valor','gorjeta','pedagio','pagamento','app','cliente','carro','motorista','obs'].forEach(k=>{const e=form.querySelector(`[name=${k}]`);if(e)e.value=r[k]!=null&&!(k==='pedagio'&&!+r[k])?r[k]:e.tagName==='SELECT'?e.value:'';});
+    form.querySelector('#cp-id').value=edit?r.id:'';if(!edit){form.querySelector('#cp-data').value=hoje();['ini','fim','min','kmi','kmf'].forEach(k=>{form.querySelector('#cp-'+k).value='';});}
+    else tempo('');
     form.querySelector('#cp-salvar').textContent=edit?'Salvar alteração':'Salvar corrida';form.scrollIntoView({behavior:'smooth',block:'center'});form.querySelector(edit?'#cp-valor':'#cp-ini').focus();};
   async function grava(id,row,el){let ok=true;try{const [db,user]=await Promise.all([claude.use('db'),claude.use('user')]);const ref=db.doc(`data/users/${await user.id()}/lancamentos/corridas/${id}`);if(row)await ref.set(row);else await ref.delete();}catch(e){ok=false;}
     document.querySelectorAll('#particular .fr-aviso').forEach(p=>{p.hidden=ok;});return ok;}
   form.querySelector('#cp-novo').addEventListener('click',limpar);
   form.addEventListener('submit',async ev=>{ev.preventDefault();const g=n=>{const e=form.querySelector(`[name=${n}]`);return e?e.value.trim():'';};const row={};
-    ['data','inicio','fim','pagamento','app','cliente','carro','motorista','obs'].forEach(k=>{const v=g(k);if(v)row[k]=v;});['km','valor','gorjeta'].forEach(k=>{const v=Number(g(k));if(isFinite(v)&&v>0)row[k]=v;});
+    if(!g('fim')){el('fim').setCustomValidity('Informe o término ou os minutos.');el('fim').reportValidity();return;}
+    ['data','inicio','fim','pagamento','app','cliente','carro','motorista','obs'].forEach(k=>{const v=g(k);if(v)row[k]=v;});['km','km_inicio','km_fim','valor','gorjeta','pedagio'].forEach(k=>{const v=Number(g(k));if(isFinite(v)&&v>0)row[k]=v;});
     const id=g('id')||(row.data.replace(/-/g,'')+'_'+row.inicio.replace(':','')+'_'+Math.random().toString(36).slice(2,6));if(await grava(id,row,form))limpar();});
   document.querySelectorAll('#particular').forEach(sec=>sec.addEventListener('click',ev=>{const b=ev.target.closest('button.mini');if(!b)return;const d=dash.data('corridas_manuais');const r=d.status==='ok'&&d.data.find(x=>x.id===b.dataset.id);if(!r)return;
     if(b.dataset.acao==='rep')return preenche(r,false);if(b.dataset.acao==='ed')return preenche(r,true);
@@ -1445,7 +1460,7 @@ const a=ab.filter(r=>r.veiculo===car&&r.odometro>0).sort((x,y)=>x.odometro-y.odo
 </script>
 <script>
 /* Valores no estilo Nubank: só dígitos; os 2 últimos viram centavos (05/12/2026). */
-(function(){var SEL="#cp-valor,#cp-gorj,#a-valor,#d-valor,#g-parcela,#g-seguro,#g-ipva,#g-manut,#g-depr,#g-cel,#g-alim,#g-outros,#meta-valor,#c99-form input[name=valor],#c99-form input[name=pago_usuario],#c99-form input[name=gorjeta]";
+(function(){var SEL="#cp-valor,#cp-gorj,#cp-ped,#a-valor,#d-valor,#g-parcela,#g-seguro,#g-ipva,#g-manut,#g-depr,#g-cel,#g-alim,#g-outros,#meta-valor,#c99-form input[name=valor],#c99-form input[name=pago_usuario],#c99-form input[name=gorjeta]";
 document.addEventListener('input',function(e){var el=e.target;if(!el||!el.matches||!el.matches(SEL))return;
 var d=String(el.value||'').replace(/\D/g,'').replace(/^0+/,'');el.value=d?(Number(d)/100).toFixed(2):'';},true);
 function prep(){document.querySelectorAll(SEL).forEach(function(i){i.setAttribute('inputmode','numeric');i.setAttribute('step','0.01');});}

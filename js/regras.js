@@ -147,7 +147,26 @@ export function somaHora(hhmm, minutos) {
   return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0');
 }
 
-// Resumo de um mês: ganhos das corridas lançadas aqui, gastos com combustível e despesas.
+const minHora = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+const horaMin = (n) => String(Math.floor(n / 60)).padStart(2, '0') + ':' + String(n % 60).padStart(2, '0');
+// Início, fim e minutos de uma corrida: com dois deles, calcula o terceiro (fim menor que início = passou da meia-noite).
+// Só com os minutos, considera que a corrida terminou "agora" (se informado e couber no dia).
+export function completaTempo({ inicio, fim, minutos }, agora = null) {
+  let i = inicio || null, f = fim || null, m = num(minutos);
+  if (m != null) m = Math.round(m);
+  if (i && f) m = (minHora(f) - minHora(i) + 1440) % 1440;
+  else if (i && m != null) f = somaHora(i, m);
+  else if (f && m != null) i = horaMin((((minHora(f) - m) % 1440) + 1440) % 1440);
+  else if (m != null && agora && m <= minHora(agora)) { f = agora; i = horaMin(minHora(agora) - m); }
+  return { inicio: i, fim: f, minutos: m };
+}
+// Km rodados entre duas leituras do hodômetro (null se faltar uma ou se o fim for menor que o início).
+export function kmRodados(kmInicio, kmFim) {
+  const a = num(kmInicio), b = num(kmFim);
+  return a == null || b == null || b < a ? null : Math.round((b - a) * 10) / 10;
+}
+
+// Resumo de um mês: ganhos das corridas lançadas aqui, gastos com combustível e despesas (com o pedágio das corridas).
 export function resumoMes(mes, { corridas = [], abastecimentos = [], despesas = [] }) {
   const doMes = (x) => mesDe(x.data) === mes;
   const c = corridas.filter(doMes), a = abastecimentos.filter(doMes), d = despesas.filter(doMes);
@@ -160,7 +179,7 @@ export function resumoMes(mes, { corridas = [], abastecimentos = [], despesas = 
     litros: soma(a.filter((x) => !ehEletrico(x.combustivel)), (x) => x.litros),
     kwh: soma(a.filter((x) => ehEletrico(x.combustivel)), (x) => x.litros),
     abastecimentos: a.length,
-    despesas: soma(d, (x) => x.valor),
+    despesas: r2(soma(d, (x) => x.valor) + soma(c, (x) => x.pedagio)),
   };
 }
 

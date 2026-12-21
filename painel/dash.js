@@ -101,10 +101,24 @@
       categoria: d.tipo, descricao: d.descricao || null, valor: +d.valor || 0, odometro: d.odometro || null,
     }));
   };
+  // Pedágio pago numa corrida entra junto com os da NuTag. Se a fatura já trouxe esse valor
+  // no mesmo dia e carro, a corrida não soma de novo.
+  fontes.pedagios = () => {
+    const tag = arquivo('pedagios'), noDia = {};
+    tag.forEach((p) => { const k = p.data + '|' + p.veiculo; noDia[k] = (noDia[k] || 0) + (+p.valor || 0); });
+    const extra = [];
+    bruto.corridas.filter((c) => +c.pedagio > 0).forEach((c) => {
+      const carro = nomeCarro(c.veiculo_id), k = c.data + '|' + carro, v = +c.pedagio;
+      if ((noDia[k] || 0) >= v - 0.01) { noDia[k] -= v; return; }
+      extra.push({ id: 'cr_' + c.id, data: c.data, veiculo: carro, tipo: 'despesa', categoria: 'Pedágio', descricao: 'Pedágio de corrida ' + c.app, valor: v, fonte: 'corrida' });
+    });
+    return tag.concat(extra);
+  };
   fontes.corridas_manuais = () => bruto.corridas.map((c) => {
     const ini = hm(c.inicio);
     return {
       id: c.id, data: c.data, inicio: ini, fim: hm(c.fim) || (ini && c.minutos != null ? somaMin(ini, c.minutos) : ini),
+      minutos: c.minutos ?? null, km_inicio: c.km_inicio != null ? +c.km_inicio : null, km_fim: c.km_fim != null ? +c.km_fim : null, pedagio: +c.pedagio || 0,
       km: c.km != null ? +c.km : null, valor: +c.valor || 0, gorjeta: +c.gorjeta || 0, pago_usuario: c.pago_usuario != null ? +c.pago_usuario : null,
       pagamento: c.pagamento || null, app: c.app === 'Lalamove' ? 'LalaMove' : c.app, tipo: c.tipo || null, cliente: c.cliente || null,
       carro: nomeCarro(c.veiculo_id), motorista: c.motorista || quem(c.criado_por), obs: c.obs || null,
@@ -125,7 +139,10 @@
       descricao: r.descricao || null, valor: nOuNull(r.valor) || 0, odometro: r.odometro ? Math.round(+r.odometro) : null })],
     'lancamentos/corridas': ['corridas', (r) => {
       let min = null; if (r.inicio && r.fim) { min = minDe(r.fim) - minDe(r.inicio); if (min < 0) min += 1440; }
-      return { veiculo_id: idCarro(r.carro), app: r.app === 'LalaMove' ? 'Lalamove' : (r.app || 'Particular'), tipo: r.tipo || null, data: r.data,
+      // Colunas do banco/008: só vão quando o banco já as tem ou quando foram preenchidas.
+      const novas = { km_inicio: nOuNull(r.km_inicio), km_fim: nOuNull(r.km_fim), pedagio: nOuNull(r.pedagio) || 0 };
+      const manda = bruto.corridas.some((c) => 'pedagio' in c) || Object.values(novas).some(Boolean);
+      return { ...(manda ? novas : {}), veiculo_id: idCarro(r.carro), app: r.app === 'LalaMove' ? 'Lalamove' : (r.app || 'Particular'), tipo: r.tipo || null, data: r.data,
         inicio: r.inicio, fim: r.fim || null, minutos: min, km: nOuNull(r.km), valor: nOuNull(r.valor) || 0, pago_usuario: nOuNull(r.pago_usuario),
         gorjeta: nOuNull(r.gorjeta) || 0, pagamento: r.pagamento || null, cliente: r.cliente || null, motorista: r.motorista || null, obs: r.obs || null };
     }],
