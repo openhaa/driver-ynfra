@@ -153,6 +153,38 @@ export function motivoAdicional(data, hora, aj = AJUSTES_PADRAO) {
   return (i > z ? hora >= i || hora < z : hora >= i && hora < z) ? `noite (${i} às ${z})` : null;
 }
 
+// ---------- pedágios da rota ----------
+// linha: [[lng, lat], ...] da rota inteira. Paga quem passa em cima do ponto, no rumo de quem é cobrado.
+// folga: distância aceita em metros (a linha do OpenStreetMap passa pela própria cabine; a da TomTom, perto dela).
+export function pedagiosDaRota(linha, praças, folga = 14) {
+  if (!linha || linha.length < 2) return [];
+  const M = 111320, achados = [];
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const [x, y] of linha) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  const perto = praças.filter(([lat, lng]) => lat > y0 - 0.001 && lat < y1 + 0.001 && lng > x0 - 0.001 && lng < x1 + 0.001);
+  let andou = 0;
+  for (let i = 1; i < linha.length; i++) {
+    const [ax, ay] = linha[i - 1], [bx, by] = linha[i], cx = M * Math.cos(ay * Math.PI / 180);
+    const dx = (bx - ax) * cx, dy = (by - ay) * M, d = Math.hypot(dx, dy);
+    if (!d) continue;
+    const rumo = (Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360;
+    for (const [lat, lng, rumos, valor, nome, estimado, propria] of perto) {
+      const px = (lng - ax) * cx, py = (lat - ay) * M, t = Math.min(1, Math.max(0, (px * dx + py * dy) / (d * d)));
+      if (Math.hypot(px - t * dx, py - t * dy) > Math.max(folga, propria || 0)) continue;
+      if (!rumos.some((r) => Math.abs((rumo - r + 540) % 360 - 180) <= 60)) continue;
+      achados.push({ nome, valor, estimado: !!estimado, em: andou + t * d });
+    }
+    andou += d;
+  }
+  // Várias cabines da mesma praça contam uma vez. Na pista expressa da Dutra, vale só o maior pórtico.
+  const saida = [];
+  for (const a of achados.sort((p, q) => p.em - q.em)) {
+    const j = saida.findLast((s) => s.nome === a.nome && a.em - s.em < (a.nome.startsWith('Dutra') ? 40000 : 2000));
+    if (!j) saida.push({ ...a }); else if (a.valor > j.valor) Object.assign(j, { valor: a.valor, estimado: a.estimado });
+  }
+  return saida;
+}
+
 // ---------- preço ----------
 // Preço = maior entre três contas (todas com o lucro escolhido) + pedágio pelo valor pago, depois a taxa da maquininha.
 //  km:     todos os km (busca, corrida e volta vazia) × custo por km ÷ (1 − lucro)

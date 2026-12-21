@@ -64,3 +64,15 @@ const [px, pb, pm] = [71, 61, 46].map((lucroAlvo) => C.calculaPreco({ km: 40, mi
 assert.ok(px.preco > pb.preco && pb.preco > pm.preco);
 [[px, 71], [pb, 61], [pm, 46]].forEach(([r, n]) => assert.equal(Math.floor(r.margem * 100), n));
 console.log('ok faixas de lucro');
+
+// pedágios da rota: só no rumo cobrado, uma vez por praça, perto da linha
+const praca = [[-23.05, -47.147, [60], 20.3, 'A', 0], [-23.0501, -47.147, [60], 20.3, 'A', 0], [-23.05, -47.1, [90], 5, 'B', 1]];
+const reta = (y, a, b) => [[a, y], [(a + b) / 2, y], [b, y]];
+assert.deepEqual(C.pedagiosDaRota(reta(-23.05, -47.2, -47.0), praca).map((x) => x.nome), ['A', 'B']);
+assert.deepEqual(C.pedagiosDaRota(reta(-23.05, -47.0, -47.2), praca), []);          // sentido contrário
+assert.deepEqual(C.pedagiosDaRota(reta(-23.0505, -47.2, -47.0), praca).length, 0);   // pista paralela, a 50 m
+assert.equal(C.pedagiosDaRota(reta(-23.0502, -47.2, -47.0), praca, 30).length, 2);   // folga da TomTom
+assert.deepEqual(C.pedagiosDaRota(null, praca), []);
+const { PEDAGIOS } = await import('../js/pedagios.js');
+assert.ok(PEDAGIOS.length > 350 && PEDAGIOS.every((p) => p[0] < -19 && p[0] > -26 && p[2].length && p[3] > 0 && p[3] < 30 && p[4]));
+console.log('ok pedágios');

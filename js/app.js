@@ -1,6 +1,7 @@
 import * as R from './regras.js';
 import * as D from './dados.js';
 import * as C from './calculo.js';
+import { PEDAGIOS, PEDAGIOS_EM } from './pedagios.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const app = $('#app');
@@ -1104,13 +1105,14 @@ function formCalculo() {
     ${selVeiculo(veiculoPadrao())}
     <button type="button" class="btn largo" id="calc-rota">${I.pino} Buscar km e tempo</button>
     <div class="dica" id="calc-dica" aria-live="polite"></div>
+    <div class="dica" id="calc-ped" aria-live="polite"></div>
     <div class="grade-2">${campo('Km da corrida', '<input name="km" inputmode="decimal">')}${campo('Minutos (com trânsito)', '<input name="minutos" inputmode="numeric">')}</div>
     ${chave('idavolta', 'Ida e volta com o passageiro', 'dobra os km e busca o tempo da volta')}
     ${chave('volta', 'Volto vazio', 'opcional: cobra também os km e o tempo da volta')}
     <div class="grade-3">
       ${campo('Km até buscar', '<input name="busca" inputmode="decimal" placeholder="0">')}
       ${campo('Espera (min)', '<input name="espera" inputmode="numeric" placeholder="0">')}
-      ${campo('Pedágio R$', '<input name="pedagio" inputmode="numeric" data-moeda placeholder="0,00">')}
+      ${campo('Pedágio R$', '<input name="pedagio" inputmode="numeric" data-moeda placeholder="automático">')}
     </div>
     ${chave('adicional', 'Noite, domingo ou feriado', '<span id="calc-adic"></span>')}
     <div class="campo"><span class="rot-campo">Extras</span><div class="chips">${C.EXTRAS.map(([k, n]) => `<label><input type="checkbox" name="ex_${k}"><span>${n}</span></label>`).join('')}</div></div>
@@ -1212,7 +1214,26 @@ function formCalculo() {
       poe('minutos', Math.round(ida + (iv ? rota.minVolta : 0)));
       const extra = Math.round(ida - (rota.ida.livre ?? ida));
       dica.textContent = `Ida: ${R.dec(rota.ida.km, 1)} km em ${Math.round(ida)} min${extra > 0 ? ` (${extra} min de trânsito)` : ', sem trânsito a mais'}. `
-        + (rota.ida.previsto ? 'Trânsito previsto pela TomTom para essa hora.' : 'Trânsito estimado pelas suas corridas nesse horário.') + ' Confira se os endereços acima estão certos e some o pedágio.';
+        + (rota.ida.previsto ? 'Trânsito previsto pela TomTom para essa hora.' : 'Trânsito estimado pelas suas corridas nesse horário.') + ' Confira se os endereços acima estão certos.';
+      aplicaPedagio();
+    };
+    // Pedágios da rota: entram sozinhos no preço. Se a pessoa digitar outro valor, vale o dela.
+    const OUTROS = 'Minas Gerais|Rio de Janeiro|Paraná|Mato Grosso do Sul';
+    const aplicaPedagio = () => {
+      const dicaPed = $('#calc-ped', d);
+      if (!rota) { dicaPed.textContent = ''; if (!f.pedagio.dataset.mao) f.pedagio.value = ''; return; }
+      const conta = f.idavolta.checked || f.volta.checked, lista = (l) => l.map((x) => `${x.nome} ${R.reais(x.valor)}`).join(', ');
+      if (!rota.ida.linha || (conta && !rota.volta.linha)) {
+        if (!f.pedagio.dataset.mao) f.pedagio.value = '';
+        dicaPed.textContent = 'Não consegui verificar os pedágios desta rota. Se tiver, digite o valor.'; return;
+      }
+      const ida = C.pedagiosDaRota(rota.ida.linha, PEDAGIOS, rota.ida.folga), volta = conta ? C.pedagiosDaRota(rota.volta.linha, PEDAGIOS, rota.volta.folga) : [];
+      const todos = [...ida, ...volta], total = todos.reduce((s, x) => s + x.valor, 0);
+      if (!f.pedagio.dataset.mao) { f.pedagio.value = total ? R.dec(total, 2) : '0,00'; f.pedagio.classList.add('calculado'); }
+      const fora = ['origem', 'destino'].some((n) => new RegExp(`(${OUTROS})(,|$)`).test(pontos[n]?.lugares[pontos[n].i]?.nome || ''));
+      dicaPed.textContent = (todos.length ? `Pedágio já somado no preço: ${R.reais(total)}. ${ida.length ? (conta ? 'Ida: ' : '') + lista(ida) + '. ' : ''}${volta.length ? 'Volta: ' + lista(volta) + '. ' : ''}` : 'Sem pedágio nesta rota. ')
+        + (todos.some((x) => x.estimado) ? 'Há valor estimado: confira. ' : '') + (fora ? 'Só conheço os pedágios do estado de São Paulo: some os dos outros estados. ' : '')
+        + (f.pedagio.dataset.mao ? 'Está valendo o valor que você digitou. ' : '') + (todos.length ? `Tarifas conferidas em ${PEDAGIOS_EM.split('-').reverse().join('/')}, sem desconto de tag. Mapa © OpenStreetMap.` : '');
     };
     const buscaRota = async () => {
       const vez = ++buscando, bt = $('#calc-rota', d);
@@ -1223,7 +1244,7 @@ function formCalculo() {
         const fim = new Date(ini.getTime() + (ida.minutos + esperaMin()) * 60000);
         const volta = await D.buscarRota(t, o, fim.toISOString());
         if (vez !== buscando) return;
-        rota = { ida, volta }; delete f.km.dataset.mao; delete f.minutos.dataset.mao;
+        rota = { ida, volta }; ['km', 'minutos', 'pedagio'].forEach((n) => delete f[n].dataset.mao);
         aplicaRota(); mostra();
       } catch (e) { if (vez === buscando) dica.textContent = e.message; }
       finally { if (vez === buscando) bt.disabled = false; }
@@ -1233,7 +1254,7 @@ function formCalculo() {
       if (!rota && !buscando) return;
       buscando++; rota = null; $('#calc-rota', d).disabled = false;
       ['km', 'minutos'].forEach((n) => { if (!f[n].dataset.mao) f[n].value = ''; });
-      dica.textContent = 'Toque em "Buscar km e tempo" para atualizar.'; mostra();
+      dica.textContent = 'Toque em "Buscar km e tempo" para atualizar.'; aplicaPedagio(); mostra();
     };
     ['origem', 'destino'].forEach((n) => {
       f[n].addEventListener('input', () => { limpaPonto(n); esqueceRota(); });
@@ -1314,7 +1335,8 @@ function formCalculo() {
     f.minutos.addEventListener('input', () => { f.minutos.dataset.mao = '1'; f.minutos.classList.remove('calculado'); });
     f.querySelectorAll('[name=forma],[name=parcelas]').forEach((i) => i.addEventListener('change', () => { ajustaTaxa(); mostra(); }));
     f.idavolta.addEventListener('change', () => { f.volta.closest('label').hidden = f.idavolta.checked; aplicaRota(); mostra(); });
-    f.volta.addEventListener('change', mostra);
+    f.volta.addEventListener('change', () => { aplicaPedagio(); mostra(); });
+    f.pedagio.addEventListener('input', () => { f.pedagio.dataset.mao = '1'; f.pedagio.classList.remove('calculado'); aplicaPedagio(); });
     f.querySelectorAll('[name=nivel]').forEach((i) => i.addEventListener('change', mostra));
     f.espera.addEventListener('input', aplicaRota);
     f.veiculo_id?.addEventListener('change', () => { montaBase(); mostra(); });
