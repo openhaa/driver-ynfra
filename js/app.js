@@ -1111,8 +1111,14 @@ function formCalculo() {
     <div class="grade-3">
       ${campo('Km até buscar', '<input name="busca" inputmode="decimal" placeholder="0">')}
       ${campo('Espera (min)', '<input name="espera" inputmode="numeric" placeholder="0">')}
-      ${campo('Pedágio total R$', '<input name="pedagio" inputmode="numeric" data-moeda placeholder="0,00">')}
+      ${campo('Pedágio R$', '<input name="pedagio" inputmode="numeric" data-moeda placeholder="0,00">')}
     </div>
+    ${chave('adicional', 'Noite, domingo ou feriado', '<span id="calc-adic"></span>')}
+    <div class="campo"><span class="rot-campo">Extras</span><div class="chips">${C.EXTRAS.map(([k, n]) => `<label><input type="checkbox" name="ex_${k}"><span>${n}</span></label>`).join('')}</div></div>
+    <details class="mais" id="calc-ajustes"><summary>Mudar valores dos adicionais</summary><div class="pilha">
+      <div class="grade-3">${campo('Adicional %', '<input name="aj_noite_pct" inputmode="decimal">')}${campo('Noite começa', '<input type="time" name="aj_noite_ini">')}${campo('Noite termina', '<input type="time" name="aj_noite_fim">')}</div>
+      <div class="grade-2">${campo('Valor mínimo R$', '<input name="aj_minimo" inputmode="numeric" data-moeda>')}${C.EXTRAS.map(([k, n]) => campo(n + ' R$', `<input name="aj_${k}" inputmode="numeric" data-moeda>`)).join('')}</div>
+      <button type="button" class="btn largo" id="calc-salva-aj">Salvar valores</button></div></details>
     <div class="campo"><span class="rot-campo">Pagamento</span><div class="chips">${FORMAS.map(([k, n]) => `<label><input type="radio" name="forma" value="${k}" ${k === 'avista' ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div></div>
     <div class="grade-2"><div id="vaga-parcelas" hidden>${campo('Parcelas', `<select name="parcelas">${Object.keys(C.TAXAS.parcelado).map((n) => `<option value="${n}">${n}x</option>`).join('')}</select>`)}</div>
       <div id="vaga-taxa" hidden>${campo('Taxa da maquininha %', '<input name="taxa" inputmode="decimal">')}</div></div>
@@ -1139,9 +1145,39 @@ function formCalculo() {
     };
     const carregaBase = async () => {
       erroBase = '';
-      try { _painel ||= await D.carregarPainel(); montaBase(); } catch (e) { erroBase = e.message; }
+      try { _painel ||= await D.carregarPainel(); montaBase(); leAjustes(); } catch (e) { erroBase = e.message; }
       if (d.contains(f)) { aplicaRota(); mostra(); }
     };
+
+    // ----- adicionais -----
+    let aj = { ...C.AJUSTES_PADRAO };
+    const TEXTO_AJ = ['noite_ini', 'noite_fim'];
+    const poeAjustes = () => Object.entries(aj).forEach(([k, v]) => { f['aj_' + k].value = TEXTO_AJ.includes(k) ? v : R.dec(v, k === 'noite_pct' && !(v % 1) ? 0 : 2); });
+    const leAjustes = () => { aj = { ...C.AJUSTES_PADRAO, ...(_painel.find((x) => x.colecao === 'doc' && x.id === 'calculadora')?.dados || {}) }; poeAjustes(); marcaAdicional(); };
+    // Liga sozinho pela data e hora; depois de tocar na chave, vale a escolha da pessoa até mudar data ou hora.
+    const marcaAdicional = () => {
+      const m = C.motivoAdicional(f.data.value || R.hojeLocal(), f.hora.value || '12:00', aj);
+      f.adicional.checked = !!m; $('#calc-adic', d).textContent = `+${R.dec(aj.noite_pct, aj.noite_pct % 1 ? 1 : 0)}%${m ? ' · ' + m : ' · dia e hora comuns'}`;
+    };
+    ['data', 'hora'].forEach((n) => f[n].addEventListener('change', () => { marcaAdicional(); mostra(); }));
+    f.adicional.addEventListener('change', () => mostra());
+    C.EXTRAS.forEach(([k]) => f['ex_' + k].addEventListener('change', () => mostra()));
+    $('#calc-salva-aj', d).onclick = async (ev) => {
+      const novo = {};
+      for (const k of Object.keys(C.AJUSTES_PADRAO)) {
+        const v = TEXTO_AJ.includes(k) ? f['aj_' + k].value : R.num(f['aj_' + k].value) ?? 0;
+        if (v === '' || v < 0 || (k === 'noite_pct' && v > 200)) return aviso('Confira os valores dos adicionais.', true);
+        novo[k] = v;
+      }
+      const b = ev.currentTarget; b.disabled = true;
+      try {
+        await D.salvarDoc('calculadora', novo); aj = novo;
+        if (_painel) _painel = _painel.filter((x) => !(x.colecao === 'doc' && x.id === 'calculadora')).concat({ colecao: 'doc', id: 'calculadora', dados: novo });
+        poeAjustes(); marcaAdicional(); mostra(); $('#calc-ajustes', d).open = false; aviso('Valores salvos');
+      } catch (e) { aviso(e.message, true); }
+      b.disabled = false;
+    };
+    poeAjustes(); marcaAdicional();
 
     // ----- lugares e rota -----
     const limpaPonto = (n) => { pontos[n] = null; $('#achou-' + n, d).hidden = true; };
@@ -1230,15 +1266,17 @@ function formCalculo() {
       else {
         const iv = f.idavolta.checked, volta = f.volta.checked && !iv;
         const kmBusca = R.num(f.busca.value) || 0;
+        const soma = C.EXTRAS.reduce((s, [k]) => s + (f['ex_' + k].checked ? aj[k] : 0), 0);
         const r = C.calculaPreco({
           km, minutos, kmBusca, minBusca: kmBusca * minutos / km,  // mesma velocidade da corrida
           kmVolta: volta ? (f.km.dataset.mao || !rota ? km : rota.volta.km) : 0, minVolta: volta ? (f.minutos.dataset.mao || !rota ? minutos : rota.minVolta) : 0,
-          espera: esperaMin(), pedagio: R.num(f.pedagio.value) || 0, taxa: taxaAtual(), custo: base.custo, excelente: base.excelente,
+          espera: esperaMin(), pedagio: R.num(f.pedagio.value) || 0, taxa: taxaAtual(), adicional: f.adicional.checked ? aj.noite_pct : 0, precoMinimo: aj.minimo, extras: soma, custo: base.custo, excelente: base.excelente,
         });
         ultimo = { r, km, minutos };
         const ref = C.referenciaApps(base.dados.corridas, km, R.hojeLocal());
         const li = (a, b, c = '') => `<li class="${c}"><span>${a}</span><b>${b}</b></li>`;
-        const porque = { km: 'O que definiu o preço foram os km rodados.', tempo: `O que definiu o preço foi o tempo (trânsito e espera): sua hora vale ${R.reais(r.valorHora)}.`, painel: 'O que definiu o preço foi o mínimo para sair Excelente no semáforo do painel.' }[r.regra];
+        const porque = { km: 'O que definiu o preço foram os km rodados.', tempo: `O que definiu o preço foi o tempo (trânsito e espera): sua hora vale ${R.reais(r.valorHora)}.`, painel: 'O que definiu o preço foi o mínimo para sair Excelente no semáforo do painel.', minimo: 'Valeu o seu valor mínimo.' }[r.regra]
+          + (r.valorAdicional ? ` Inclui ${R.reais(r.valorAdicional)} do adicional de noite, domingo ou feriado.` : '') + (r.extras ? ` Inclui ${R.reais(r.extras)} de extras.` : '');
         res.innerHTML = `<div class="calc-preco"><div class="rotulo">Cobrar ${esc(FORMAS.find(([k]) => k === f.forma.value)[1].toLowerCase())}${f.forma.value === 'parcelado' ? ` em ${f.parcelas.value}x` : ''}</div>
             <div class="valor num">${R.reais(r.preco)}</div><span class="selo exc">Excelente · ${Math.floor(r.margem * 100 + 1e-6)}% de lucro</span></div>
           <div class="grade-3 calc-op">${[['Pix/dinheiro', r.opcoes.avista], ['Débito', r.opcoes.debito], ['Crédito', r.opcoes.credito]].map(([n, v]) => `<div class="metrica"><div class="rotulo">${n}</div><div class="valor">${R.reais(v).replace(',00', '')}</div></div>`).join('')}</div>

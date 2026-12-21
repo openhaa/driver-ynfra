@@ -44,3 +44,15 @@ const cv = C.custoDoCarro(d, 'Versa', '2026-07-20');
 assert.equal(cv.comb, 0.6); assert.ok(Math.abs(cv.ipva - 0.1) < 1e-9);
 assert.equal(C.custoDoCarro(d, 'Carro Novo', '2026-07-20'), null);
 console.log('ok custo do carro');
+
+// adicionais, valor mínimo e extras
+const base0 = C.calculaPreco({ km: 40, minutos: 40, kmVolta: 40, minVolta: 40, custo });
+const noite = C.calculaPreco({ km: 40, minutos: 40, kmVolta: 40, minVolta: 40, pedagio: 20, adicional: 30, extras: 10, custo });
+assert.equal(noite.preco, Math.ceil(base0.contas.km * 1.3 + 10 + 20));  // o adicional não pesa no pedágio nem nos extras
+const curta = C.calculaPreco({ km: 1, minutos: 3, precoMinimo: 30, extras: 10, custo });
+assert.equal(curta.preco, 40); assert.equal(curta.regra, 'minimo');
+for (const [d, n] of [['2026-12-25', 'Natal'], ['2027-03-26', 'Sexta-feira Santa'], ['2027-02-09', 'Carnaval'], ['2027-05-27', 'Corpus Christi'], ['2026-07-09', 'Revolução de 1932'], ['2026-12-22', null]]) assert.equal(C.feriado(d), n, d);
+assert.equal(C.motivoAdicional('2026-12-22', '18:00'), null);
+assert.match(C.motivoAdicional('2026-12-22', '20:00'), /noite/); assert.match(C.motivoAdicional('2026-12-22', '05:59'), /noite/);
+assert.equal(C.motivoAdicional('2026-12-22', '06:00'), null); assert.equal(C.motivoAdicional('2026-12-20', '12:00'), 'domingo');
+console.log('ok adicionais');

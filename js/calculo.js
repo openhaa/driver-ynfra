@@ -125,12 +125,38 @@ export function referenciaApps(corridas, km, hoje) {
   return l.length >= 5 ? { valor: r2(l[Math.floor(l.length / 2)] * km), n: l.length } : null;
 }
 
+// ---------- adicionais ----------
+// Valores sugeridos; os que forem salvos na calculadora ficam em painel_dados (doc "calculadora").
+export const EXTRAS = [['mala', 'Mala grande'], ['pet', 'Pet'], ['cadeirinha', 'Cadeirinha'], ['pessoas', 'Mais de 3 passageiros']];
+export const AJUSTES_PADRAO = { noite_pct: 30, noite_ini: '20:00', noite_fim: '06:00', minimo: 30, mala: 10, pet: 20, cadeirinha: 15, pessoas: 20 };
+// Domingo de Páscoa (algoritmo de Meeus/Butcher).
+function pascoa(a) {
+  const b = a % 19, c = Math.floor(a / 100), d = a % 100, e = Math.floor(c / 4), f = c % 4, g = Math.floor((c - Math.floor((c + 8) / 25) + 1) / 3);
+  const h = (19 * b + c - e - g + 15) % 30, i = Math.floor(d / 4), k = d % 4, l = (32 + 2 * f + 2 * i - h - k) % 7, m = Math.floor((b + 11 * h + 22 * l) / 451);
+  const n = h + l - 7 * m + 114;
+  return new Date(Date.UTC(a, Math.floor(n / 31) - 1, (n % 31) + 1));
+}
+const FIXOS = { '01-01': 'Ano Novo', '04-21': 'Tiradentes', '05-01': 'Dia do Trabalho', '07-09': 'Revolução de 1932', '09-07': 'Independência', '10-12': 'N. Sra. Aparecida', '11-02': 'Finados', '11-15': 'Proclamação da República', '11-20': 'Consciência Negra', '12-25': 'Natal' };
+// Feriados nacionais e do estado de São Paulo (os da cidade a pessoa liga na tela).
+export function feriado(data) {
+  if (FIXOS[data.slice(5)]) return FIXOS[data.slice(5)];
+  const d = Math.round((Date.parse(data) - pascoa(+data.slice(0, 4)).getTime()) / 864e5);
+  return { '-47': 'Carnaval', '-2': 'Sexta-feira Santa', 60: 'Corpus Christi' }[d] || null;
+}
+// Motivo do adicional para a data e hora de saída (null = dia e hora comuns).
+export function motivoAdicional(data, hora, aj = AJUSTES_PADRAO) {
+  const f = feriado(data); if (f) return 'feriado: ' + f;
+  if (new Date(data + 'T12:00').getDay() === 0) return 'domingo';
+  const { noite_ini: i, noite_fim: z } = aj;
+  return (i > z ? hora >= i || hora < z : hora >= i && hora < z) ? `noite (${i} às ${z})` : null;
+}
+
 // ---------- preço ----------
 // Preço = maior entre três contas (todas com o lucro "Excelente") + pedágio pelo valor pago, depois a taxa da maquininha.
 //  km:     todos os km (busca, corrida e volta vazia) × custo por km ÷ (1 − lucro)
 //  tempo:  todas as horas (com espera) × valor da hora, que é o preço do km × sua velocidade média. Pesa com trânsito ou espera.
 //  painel: o mínimo para a corrida sair "Excelente" no semáforo (conta só o km com passageiro e a sua média de km vazio)
-export function calculaPreco({ km, minutos, kmBusca = 0, minBusca = 0, kmVolta = 0, minVolta = 0, espera = 0, pedagio = 0, taxa = 0, custo, excelente = EXCELENTE_PADRAO }) {
+export function calculaPreco({ km, minutos, kmBusca = 0, minBusca = 0, kmVolta = 0, minVolta = 0, espera = 0, pedagio = 0, taxa = 0, adicional = 0, precoMinimo = 0, extras = 0, custo, excelente = EXCELENTE_PADRAO }) {
   const m = excelente / 100;
   const combustivel = Math.max(custo.comb, custo.combAgora || 0);
   const custoKm = combustivel + custo.man + custo.ipva + custo.seguro;  // sem o pedágio médio: entra o desta corrida
@@ -138,14 +164,18 @@ export function calculaPreco({ km, minutos, kmBusca = 0, minBusca = 0, kmVolta =
   const custoCarro = kmTotal * custoKm;
   const precoKm = custoKm / (1 - m), valorHora = precoKm * (custo.velocidade || 30);
   const contas = { km: kmTotal * precoKm, tempo: minTotal / 60 * valorHora, painel: km * custo.porKmPassageiro / (1 - m) - pedagio };
-  const regra = Object.entries(contas).sort((a, b) => b[1] - a[1])[0][0];
-  const minimo = contas[regra] + pedagio;
+  let regra = Object.entries(contas).sort((a, b) => b[1] - a[1])[0][0];
+  // Ordem: conta maior → adicional (noite, domingo, feriado) → valor mínimo → extras (mala, pet...) → pedágio.
+  const valorAdicional = contas[regra] * adicional / 100;
+  let corridaBase = contas[regra] + valorAdicional;
+  if (corridaBase < precoMinimo) { corridaBase = precoMinimo; regra = 'minimo'; }
+  const minimo = corridaBase + extras + pedagio;
   const comTaxa = (t) => Math.ceil(+(minimo / (1 - t / 100)).toFixed(2));  // real inteiro, para cima
   const preco = comTaxa(taxa), valorTaxa = r2(preco * taxa / 100), liquido = r2(preco - valorTaxa);
   const corrida = liquido - pedagio, lucro = corrida - custoCarro;
   return {
     preco, valorTaxa, liquido, pedagio, custoCarro: r2(custoCarro), custoKm, combustivel: r2(kmTotal * combustivel), lucro: r2(lucro), margem: corrida > 0 ? lucro / corrida : 0,
-    lucroHora: minTotal ? r2(lucro / (minTotal / 60)) : null, kmTotal, minTotal, regra, contas, valorHora: r2(valorHora),
+    lucroHora: minTotal ? r2(lucro / (minTotal / 60)) : null, kmTotal, minTotal, regra, contas, extras, valorAdicional: regra === 'minimo' ? 0 : r2(valorAdicional), valorHora: r2(valorHora),
     opcoes: { avista: comTaxa(0), debito: comTaxa(TAXAS.debito), credito: comTaxa(TAXAS.credito) },
   };
 }

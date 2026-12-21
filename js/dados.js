@@ -195,6 +195,13 @@ export async function carregarPainel() {
   if (error) throw traduz(error);
   return data;
 }
+// Guarda um ajuste (documento) em painel_dados: vale para todos os aparelhos.
+export async function salvarDoc(id, dados) {
+  const linha = { colecao: 'doc', id, dados };
+  if (modoLocal) { const d = lerLocal(); d.painel_dados = (d.painel_dados || []).filter((x) => !(x.colecao === 'doc' && x.id === id)).concat(linha); gravarLocal(d); return; }
+  const { error } = await comPrazo(sb.from('painel_dados').upsert({ ...linha, atualizado_em: new Date().toISOString() }, { onConflict: 'colecao,id' }));
+  if (error) throw traduz(error);
+}
 // Função "rota" (TomTom, trânsito previsto). Devolve null quando não está ativa ou falhou: aí vale o OpenStreetMap.
 let rotaAtiva = !modoLocal;
 async function funcaoRota(corpo) {
