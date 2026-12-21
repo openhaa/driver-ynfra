@@ -58,8 +58,9 @@ Deno.serve(async (req) => {
       const j = await tomtom(`/routing/1/calculateRoute/${de.lat},${de.lng}:${para.lat},${para.lng}/json`,
         { traffic: "true", travelMode: "car", routeType: "fastest", computeTravelTimeFor: "all", ...(futura ? { departAt: saida.toISOString() } : {}) }, chave);
       const s = j.routes?.[0]?.summary;
+      const linha = (j.routes?.[0]?.legs || []).flatMap((l: any) => (l.points || []).map((p: any) => [p.longitude, p.latitude]));
       if (!s) return resp({ erro: "Rota não encontrada." }, 404);
-      return resp({ km: s.lengthInMeters / 1000, minutos: s.travelTimeInSeconds / 60, livre: s.noTrafficTravelTimeInSeconds != null ? s.noTrafficTravelTimeInSeconds / 60 : null });
+      return resp({ km: s.lengthInMeters / 1000, minutos: s.travelTimeInSeconds / 60, livre: s.noTrafficTravelTimeInSeconds != null ? s.noTrafficTravelTimeInSeconds / 60 : null, linha });
     }
     return resp({ erro: "Pedido inválido." }, 400);
   } catch (e) {

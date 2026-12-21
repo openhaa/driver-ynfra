@@ -29,6 +29,8 @@ A chave fica só no Supabase; nunca vai para o site nem para o GitHub.
 ## Tarifômetro (calculadora de corrida particular)
 As contas ficam em `js/calculo.js` (custo do carro igual ao do painel, trânsito, taxas de cartão e preço).
 A rota funciona sem configurar nada: OpenStreetMap dá km e tempo livre, e o trânsito vem do histórico de corridas por hora.
+Pedágio: o site acha sozinho os pedágios da rota mais rápida (estado de São Paulo) e soma no preço. A lista fica em `js/pedagios.js`, gerada por `ferramentas/monta_pedagios.py` com posições do OpenStreetMap (© colaboradores, ODbL) e as tarifas de 2026. No próximo reajuste (Castello e Raposo em março, demais em julho, Dutra em setembro), atualize `TARIFAS` e gere de novo.
+
 Para usar o trânsito previsto de verdade (TomTom, grátis até 2.500 buscas de endereço e 20 mil rotas por mês, sem cartão):
 1. Criar a conta em https://developer.tomtom.com e copiar a chave (API key).
 2. Supabase > **Edge Functions > Secrets**: adicionar `TOMTOM_API_KEY` com a chave.

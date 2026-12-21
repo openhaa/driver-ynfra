@@ -222,15 +222,16 @@ export async function buscarLugares(q, perto) {
   if (!r.ok) throw new Error('O mapa não respondeu. Tente de novo ou digite km e minutos.');
   return (await r.json()).map((x) => ({ nome: x.display_name.replace(/, (Região [^,]+|Brasil|\d{5}-\d{3})(?=,|$)/g, ''), lat: +x.lat, lng: +x.lon }));
 }
+// linha = caminho da rota [[lng, lat], ...], usado para achar os pedágios.
 // { km, minutos, previsto }: previsto = minutos já com o trânsito da hora de saída (TomTom). Senão, é o tempo sem trânsito.
 export async function buscarRota(de, para, saida) {
   const t = await funcaoRota({ tipo: 'rota', de, para, saida });
-  if (t?.km) return { km: t.km, minutos: t.minutos, livre: t.livre, previsto: true };
+  if (t?.km) return { km: t.km, minutos: t.minutos, livre: t.livre, previsto: true, linha: t.linha || null };
   for (const base of ['https://router.project-osrm.org', 'https://routing.openstreetmap.de/routed-car']) {
     try {
-      const r = await comPrazo(fetch(`${base}/route/v1/driving/${de.lng},${de.lat};${para.lng},${para.lat}?overview=false`), 9000);
+      const r = await comPrazo(fetch(`${base}/route/v1/driving/${de.lng},${de.lat};${para.lng},${para.lat}?overview=full&geometries=geojson`), 15000);
       const x = r.ok && (await r.json()).routes?.[0];
-      if (x) return { km: x.distance / 1000, minutos: x.duration / 60, livre: x.duration / 60, previsto: false };
+      if (x) return { km: x.distance / 1000, minutos: x.duration / 60, livre: x.duration / 60, previsto: false, linha: x.geometry?.coordinates || null };
     } catch { /* tenta o próximo */ }
   }
   throw new Error('Não consegui calcular a rota. Digite km e minutos.');
