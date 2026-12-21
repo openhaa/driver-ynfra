@@ -137,6 +137,7 @@ input, select, textarea {
 input:focus, select:focus, textarea:focus { border-color: var(--azul); box-shadow: 0 0 0 3px rgba(122, 34, 229, .22); }
 input[type="date"], input[type="time"] { -webkit-appearance: none; appearance: none; min-width: 0; }
 input.calculado { color: var(--ciano); }
+.grade-3.so-um { grid-template-columns: 1fr; }
 textarea { min-height: 70px; resize: vertical; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chips label { cursor: pointer; }

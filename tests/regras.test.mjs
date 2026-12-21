@@ -49,3 +49,17 @@ assert.equal(R.postoParecido('Auto Posto Tigre', ['Posto Ituano', 'Auto Posto Ti
 assert.equal(R.postoParecido('Posto Ipiranga', ['Posto Ituano']), null);
 assert.deepEqual(R.postosFrequentes([{ posto: 'A', data: '2026-01-01' }, { posto: 'B', data: '2026-02-01' }, { posto: 'B', data: '2026-01-01' }], [{ nome: 'C' }]).map((p) => p.nome), ['B', 'A', 'C']);
 console.log('ok postos conhecidos');
+
+// corrida particular: tempo e km
+assert.deepEqual(R.completaTempo({ inicio: '14:10', fim: '15:00' }), { inicio: '14:10', fim: '15:00', minutos: 50 });
+assert.deepEqual(R.completaTempo({ inicio: '23:50', fim: '00:20' }), { inicio: '23:50', fim: '00:20', minutos: 30 });
+assert.deepEqual(R.completaTempo({ inicio: '14:10', minutos: '50' }), { inicio: '14:10', fim: '15:00', minutos: 50 });
+assert.deepEqual(R.completaTempo({ fim: '00:10', minutos: 20 }), { inicio: '23:50', fim: '00:10', minutos: 20 });
+assert.deepEqual(R.completaTempo({ minutos: 30 }, '15:00'), { inicio: '14:30', fim: '15:00', minutos: 30 });
+assert.deepEqual(R.completaTempo({ minutos: 30 }, '00:10'), { inicio: null, fim: null, minutos: 30 });
+assert.deepEqual(R.completaTempo({ minutos: 30 }), { inicio: null, fim: null, minutos: 30 });
+assert.equal(R.kmRodados('155.748', '155.790,5'), 42.5);
+assert.equal(R.kmRodados('155790', '155748'), null);
+assert.equal(R.kmRodados('', '155748'), null);
+assert.equal(R.resumoMes('2026-12', { corridas: [{ data: '2026-12-21', valor: 80, pedagio: 14.2 }], despesas: [{ data: '2026-12-20', valor: 10 }] }).despesas, 24.2);
+console.log('ok corrida particular');

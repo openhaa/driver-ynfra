@@ -93,13 +93,14 @@ export async function salvar(tabela, registro) {
     const novo = { ...registro, id: novoId(), criado_em: agora };
     lista.push(novo); gravarLocal(d); return novo;
   }
-  const r = { ...registro };
+  const r = { ...registro }, perdidas = [];
   // Banco ainda sem alguma coluna nova (ex.: lat, posto_id, motor): grava sem ela.
   const tenta = async (op) => {
     for (let i = 0; i < 8; i++) {
       const res = await comPrazo(op());
       const col = colunaFaltando(res.error);
       if (!col || !(col in r)) return res;
+      if (r[col]) perdidas.push(col);  // tinha valor e não foi guardado
       delete r[col];
     }
     return comPrazo(op());
@@ -107,11 +108,11 @@ export async function salvar(tabela, registro) {
   if (r.id) {
     r.atualizado_em = agora;
     const { data, error } = await tenta(() => sb.from(tabela).update(r).eq('id', r.id).select().single());
-    if (error) throw traduz(error); return data;
+    if (error) throw traduz(error); return { ...data, _perdidas: perdidas };
   }
   delete r.id;
   const { data, error } = await tenta(() => sb.from(tabela).insert(r).select().single());
-  if (error) throw traduz(error); return data;
+  if (error) throw traduz(error); return { ...data, _perdidas: perdidas };
 }
 function colunaFaltando(e) {
   const m = String(e?.message || '');
