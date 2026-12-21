@@ -26,7 +26,7 @@ Ativar uma vez:
    `supabase/functions/ler-foto/index.ts` e clicar em **Deploy**. Deixar "Verify JWT" ligado.
 A chave fica só no Supabase; nunca vai para o site nem para o GitHub.
 
-## Calculadora de corrida particular
+## Tarifômetro (calculadora de corrida particular)
 As contas ficam em `js/calculo.js` (custo do carro igual ao do painel, trânsito, taxas de cartão e preço).
 A rota funciona sem configurar nada: OpenStreetMap dá km e tempo livre, e o trânsito vem do histórico de corridas por hora.
 Para usar o trânsito previsto de verdade (TomTom, grátis até 2.500 buscas de endereço e 20 mil rotas por mês, sem cartão):
