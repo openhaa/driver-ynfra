@@ -179,7 +179,7 @@ export function pedagiosDaRota(linha, praças, folga = 14) {
   // Várias cabines da mesma praça contam uma vez. Na pista expressa da Dutra, vale só o maior pórtico.
   const saida = [];
   for (const a of achados.sort((p, q) => p.em - q.em)) {
-    const j = saida.findLast((s) => s.nome === a.nome && a.em - s.em < (a.nome.startsWith('Dutra') ? 40000 : 2000));
+    const j = saida.findLast((s) => s.nome === a.nome && a.em - s.em < (a.nome.startsWith('Dutra') ? 40000 : 3000));
     if (!j) saida.push({ ...a }); else if (a.valor > j.valor) Object.assign(j, { valor: a.valor, estimado: a.estimado });
   }
   return saida;
@@ -197,7 +197,7 @@ export function calculaPreco({ km, minutos, kmBusca = 0, minBusca = 0, kmVolta =
   const kmTotal = km + kmBusca + kmVolta, minTotal = minutos + minBusca + minVolta + espera;
   const custoCarro = kmTotal * custoKm;
   const precoKm = custoKm / (1 - m), valorHora = precoKm * (custo.velocidade || 30);
-  const contas = { km: kmTotal * precoKm, tempo: minTotal / 60 * valorHora, painel: km * custo.porKmPassageiro / (1 - m) - pedagio };
+  const contas = { km: kmTotal * precoKm, tempo: minTotal / 60 * valorHora, painel: km * custo.porKmPassageiro / (1 - m) };  // o pedágio entra inteiro, por cima
   let regra = Object.entries(contas).sort((a, b) => b[1] - a[1])[0][0];
   // Ordem: conta maior → adicional (noite, domingo, feriado) → valor mínimo → extras (mala, pet...) → pedágio.
   const valorAdicional = contas[regra] * adicional / 100;

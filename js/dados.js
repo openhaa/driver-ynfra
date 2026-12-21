@@ -226,7 +226,7 @@ export async function buscarLugares(q, perto) {
 // { km, minutos, previsto }: previsto = minutos já com o trânsito da hora de saída (TomTom). Senão, é o tempo sem trânsito.
 export async function buscarRota(de, para, saida) {
   const t = await funcaoRota({ tipo: 'rota', de, para, saida });
-  if (t?.km) return { km: t.km, minutos: t.minutos, livre: t.livre, previsto: true, linha: t.linha || null, folga: 20 };
+  if (t?.km) return { km: t.km, minutos: t.minutos, livre: t.livre, previsto: true, linha: t.linha || null };
   for (const base of ['https://router.project-osrm.org', 'https://routing.openstreetmap.de/routed-car']) {
     try {
       const r = await comPrazo(fetch(`${base}/route/v1/driving/${de.lng},${de.lat};${para.lng},${para.lat}?overview=full&geometries=geojson`), 15000);

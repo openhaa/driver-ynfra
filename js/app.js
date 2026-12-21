@@ -1227,11 +1227,11 @@ function formCalculo() {
         if (!f.pedagio.dataset.mao) f.pedagio.value = '';
         dicaPed.textContent = 'Não consegui verificar os pedágios desta rota. Se tiver, digite o valor.'; return;
       }
-      const ida = C.pedagiosDaRota(rota.ida.linha, PEDAGIOS, rota.ida.folga), volta = conta ? C.pedagiosDaRota(rota.volta.linha, PEDAGIOS, rota.volta.folga) : [];
+      const ida = C.pedagiosDaRota(rota.ida.linha, PEDAGIOS), volta = conta ? C.pedagiosDaRota(rota.volta.linha, PEDAGIOS) : [];
       const todos = [...ida, ...volta], total = todos.reduce((s, x) => s + x.valor, 0);
       if (!f.pedagio.dataset.mao) { f.pedagio.value = total ? R.dec(total, 2) : '0,00'; f.pedagio.classList.add('calculado'); }
       const fora = ['origem', 'destino'].some((n) => new RegExp(`(${OUTROS})(,|$)`).test(pontos[n]?.lugares[pontos[n].i]?.nome || ''));
-      dicaPed.textContent = (todos.length ? `Pedágio já somado no preço: ${R.reais(total)}. ${ida.length ? (conta ? 'Ida: ' : '') + lista(ida) + '. ' : ''}${volta.length ? 'Volta: ' + lista(volta) + '. ' : ''}` : 'Sem pedágio nesta rota. ')
+      dicaPed.textContent = (todos.length ? `${f.pedagio.dataset.mao ? 'Pedágio da rota' : 'Pedágio já somado no preço'}: ${R.reais(total)}. ${ida.length ? (conta ? 'Ida: ' : '') + lista(ida) + '. ' : ''}${volta.length ? 'Volta: ' + lista(volta) + '. ' : ''}` : 'Sem pedágio nesta rota. ')
         + (todos.some((x) => x.estimado) ? 'Há valor estimado: confira. ' : '') + (fora ? 'Só conheço os pedágios do estado de São Paulo: some os dos outros estados. ' : '')
         + (f.pedagio.dataset.mao ? 'Está valendo o valor que você digitou. ' : '') + (todos.length ? `Tarifas conferidas em ${PEDAGIOS_EM.split('-').reverse().join('/')}, sem desconto de tag. Mapa © OpenStreetMap.` : '');
     };
