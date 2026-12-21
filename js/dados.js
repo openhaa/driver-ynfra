@@ -186,3 +186,52 @@ export async function lerFoto(tipo, base64, mediaType = 'image/jpeg') {
   if (data?.erro) throw new Error(data.erro);
   return data.leitura;
 }
+
+// ---------- calculadora de corrida particular ----------
+// Só as partes do painel usadas no custo do carro e no trânsito por hora.
+export async function carregarPainel() {
+  if (modoLocal) return lerLocal().painel_dados || [];
+  const { data, error } = await comPrazo(sb.from('painel_dados').select('colecao,id,dados').in('colecao', ['arquivo', 'doc', 'frota/veiculos']), 30000);
+  if (error) throw traduz(error);
+  return data;
+}
+// Guarda um ajuste (documento) em painel_dados: vale para todos os aparelhos.
+export async function salvarDoc(id, dados) {
+  const linha = { colecao: 'doc', id, dados };
+  if (modoLocal) { const d = lerLocal(); d.painel_dados = (d.painel_dados || []).filter((x) => !(x.colecao === 'doc' && x.id === id)).concat(linha); gravarLocal(d); return; }
+  const { error } = await comPrazo(sb.from('painel_dados').upsert({ ...linha, atualizado_em: new Date().toISOString() }, { onConflict: 'colecao,id' }));
+  if (error) throw traduz(error);
+}
+// Função "rota" (TomTom, trânsito previsto). Devolve null quando não está ativa ou falhou: aí vale o OpenStreetMap.
+let rotaAtiva = !modoLocal;
+async function funcaoRota(corpo) {
+  if (!rotaAtiva) return null;
+  try {
+    const { data, error } = await comPrazo(sb.functions.invoke('rota', { body: corpo }), 12000);
+    if (data?.semChave || error?.context?.status === 404 && !(await error.context.json().catch(() => null))?.erro) { rotaAtiva = false; return null; }
+    return error || data?.erro ? null : data;
+  } catch { return null; }
+}
+export async function buscarLugares(q, perto) {
+  const t = await funcaoRota({ tipo: 'lugares', q, perto });
+  if (t?.lugares?.length) return t.lugares;
+  const d = 0.8, viewbox = perto ? `&viewbox=${perto.lng - d},${perto.lat + d},${perto.lng + d},${perto.lat - d}` : '';
+  let r;
+  try { r = await comPrazo(fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&countrycodes=br&accept-language=pt-BR${viewbox}&q=${encodeURIComponent(q)}`), 9000); }
+  catch { throw new Error('O mapa não respondeu. Tente de novo ou digite km e minutos.'); }
+  if (!r.ok) throw new Error('O mapa não respondeu. Tente de novo ou digite km e minutos.');
+  return (await r.json()).map((x) => ({ nome: x.display_name.replace(/, (Região [^,]+|Brasil|\d{5}-\d{3})(?=,|$)/g, ''), lat: +x.lat, lng: +x.lon }));
+}
+// { km, minutos, previsto }: previsto = minutos já com o trânsito da hora de saída (TomTom). Senão, é o tempo sem trânsito.
+export async function buscarRota(de, para, saida) {
+  const t = await funcaoRota({ tipo: 'rota', de, para, saida });
+  if (t?.km) return { km: t.km, minutos: t.minutos, livre: t.livre, previsto: true };
+  for (const base of ['https://router.project-osrm.org', 'https://routing.openstreetmap.de/routed-car']) {
+    try {
+      const r = await comPrazo(fetch(`${base}/route/v1/driving/${de.lng},${de.lat};${para.lng},${para.lat}?overview=false`), 9000);
+      const x = r.ok && (await r.json()).routes?.[0];
+      if (x) return { km: x.distance / 1000, minutos: x.duration / 60, livre: x.duration / 60, previsto: false };
+    } catch { /* tenta o próximo */ }
+  }
+  throw new Error('Não consegui calcular a rota. Digite km e minutos.');
+}
