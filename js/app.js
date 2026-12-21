@@ -156,7 +156,7 @@ function itemHtml(it) {
     const c = consumosCache()[x.id]; if (c) sub = R.dec(c.kml, 1) + ' ' + R.unidadeConsumo(x.combustivel);
   } else if (it.t === 'corrida') {
     t = `${x.app}${x.tipo ? ' ' + x.tipo : ''} · ${x.inicio}`;
-    o = [x.km != null ? R.dec(x.km, 1) + ' km' : '', x.minutos ? x.minutos + ' min' : '', x.cliente, x.pagamento].filter(Boolean).join(' · ');
+    o = [x.km != null ? R.dec(x.km, 1) + ' km' : '', x.minutos ? x.minutos + ' min' : '', x.cliente, [x.origem, x.destino].filter(Boolean).join(' → '), x.pagamento].filter(Boolean).join(' · ');
     sub = [Number(x.gorjeta) ? 'gorjeta ' + R.reais(x.gorjeta) : '', Number(x.pedagio) ? 'pedágio −' + R.reais(x.pedagio) : ''].filter(Boolean).join(' · ');
   } else if (it.t === 'jornada') {
     t = 'Jornada · ' + R.duracaoCurta(R.tempoJornada(x));
@@ -577,7 +577,7 @@ function ligarRodape(d, t, x, montarRegistro) {
       fechar(); await recarregar(); render();
       let msg = x?.id ? 'Alterado' : 'Salvo';
       if (t === 'abast') { const c = consumosCache()[salvo.id]; if (c) msg += ` · ${R.dec(c.kml, 1)} ${R.unidadeConsumo(salvo.combustivel)}`; }
-      if (t === 'corrida' && salvo._perdidas?.length) aviso('Corrida salva, mas sem km inicial/final e pedágio: falta rodar banco/008-corrida-particular.sql no Supabase.', true);
+      if (t === 'corrida' && salvo._perdidas?.length) aviso('Corrida salva, mas o banco não guardou: ' + salvo._perdidas.join(', ') + '. Falta rodar os arquivos 008 e 009 da pasta banco no Supabase.', true);
       else aviso(msg);
     } catch (e) { console.error(e); aviso(e.message || 'Não foi possível salvar.', true); btn.disabled = false; }
   };
@@ -950,6 +950,9 @@ function formCorrida(x = {}) {
       ${campo('Gorjeta R$', `<input name="gorjeta" inputmode="numeric" data-moeda value="${Number(x.gorjeta) ? R.dec(x.gorjeta, 2) : ''}">`)}
     </div>
     <div id="bloco-part" class="grade-2">
+      ${campo('Origem', `<input name="origem" list="lista-lugares" autocomplete="off" maxlength="120" placeholder="de onde saiu" value="${esc(x.origem || '')}">`)}
+      ${campo('Destino', `<input name="destino" list="lista-lugares" autocomplete="off" maxlength="120" placeholder="para onde foi" value="${esc(x.destino || '')}">`)}
+      <datalist id="lista-lugares">${[...new Set(E.corridas.flatMap((c) => [c.origem, c.destino]).filter(Boolean))].sort().map((l) => `<option value="${esc(l)}"></option>`).join('')}</datalist>
       ${campo('Pedágio R$ (gasto)', `<input name="pedagio" inputmode="numeric" data-moeda value="${Number(x.pedagio) ? R.dec(x.pedagio, 2) : ''}">`)}
       ${campo('Cliente', `<input name="cliente" value="${esc(x.cliente || '')}">`)}
     </div>
@@ -1070,6 +1073,7 @@ function formCorrida(x = {}) {
         fim: minutos != null ? R.somaHora(r.inicio, minutos) : null, km: R.num(r.km), valor,
         gorjeta: R.num(r.gorjeta) || 0, pago_usuario: R.num(r.pago_usuario), pagamento: pagamentoDe(r),
         km_inicio: kmIni, km_fim: kmFim, pedagio: part ? R.num(r.pedagio) || 0 : 0,
+        origem: part ? (r.origem?.trim() || null) : null, destino: part ? (r.destino?.trim() || null) : null,
         cliente: part ? (r.cliente?.trim() || null) : null, tipo: r.tipo?.trim() || null,
         veiculo_id: r.veiculo_id || vId || null, obs: r.obs?.trim() || null,
       };
