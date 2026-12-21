@@ -15,7 +15,7 @@ Mesmo modelo do site de horas: arquivos estáticos no GitHub Pages, dados no Sup
 Sem chaves em `config.js`, o site funciona em "modo local" (dados só no aparelho), útil para testar.
 
 ## Testes
-`node tests/regras.test.mjs`
+`node tests/regras.test.mjs` e `node tests/calculo.test.mjs`
 
 ## Leitura por foto (hodômetro, bomba, nota fiscal)
 O site manda a foto (reduzida) para a função `ler-foto` do Supabase, que pede ao Claude para ler os números.
@@ -25,3 +25,11 @@ Ativar uma vez:
 3. Supabase > **Edge Functions > Deploy a new function > Via Editor**: nome `ler-foto`, colar o conteúdo de
    `supabase/functions/ler-foto/index.ts` e clicar em **Deploy**. Deixar "Verify JWT" ligado.
 A chave fica só no Supabase; nunca vai para o site nem para o GitHub.
+
+## Calculadora de corrida particular
+As contas ficam em `js/calculo.js` (custo do carro igual ao do painel, trânsito, taxas de cartão e preço).
+A rota funciona sem configurar nada: OpenStreetMap dá km e tempo livre, e o trânsito vem do histórico de corridas por hora.
+Para usar o trânsito previsto de verdade (TomTom, grátis até 2.500 buscas de endereço e 20 mil rotas por mês, sem cartão):
+1. Criar a conta em https://developer.tomtom.com e copiar a chave (API key).
+2. Supabase > **Edge Functions > Secrets**: adicionar `TOMTOM_API_KEY` com a chave.
+3. Publicar a função `rota` (`supabase/functions/rota/index.ts`), com "Verify JWT" ligado.

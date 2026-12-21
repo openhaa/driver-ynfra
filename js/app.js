@@ -1,5 +1,6 @@
 import * as R from './regras.js';
 import * as D from './dados.js';
+import * as C from './calculo.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const app = $('#app');
@@ -27,6 +28,7 @@ const I = {
   play: ic('<path d="M7 4v16l13-8z"/>'),
   pausa: ic('<path d="M8 5v14M16 5v14"/>'),
   parar: ic('<rect x="6" y="6" width="12" height="12" rx="2"/>'),
+  calculo: ic('<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8.5 7h7M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 16.5h.01M12 16.5h.01M15.5 16.5h.01"/>'),
   relogio: ic('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
 };
 const ABAS = [['inicio', 'Início'], ['historico', 'Histórico'], ['ajustes', 'Ajustes']];
@@ -192,6 +194,7 @@ function listaAgrupada(itens) {
 }
 function ligarItens() {
   app.querySelectorAll('.lista li[data-id]').forEach((li) => { li.onclick = () => editar(li.dataset.t, li.dataset.id); });
+  $('[data-calcular]', app)?.addEventListener('click', () => formCalculo());
   app.querySelectorAll('[data-novo]').forEach((b) => { b.onclick = () => novo(b.dataset.novo, b.dataset.app); });
 }
 let _cons = null, _consChave = '';
@@ -361,6 +364,7 @@ function telaInicio() {
       <button class="atalho c-violeta" data-novo="corrida" data-app="99">${I.carro}<b>Corrida 99</b><small>ou Lalamove, iFood · por print</small></button>
       <button class="atalho c-ciano" data-novo="corrida" data-app="Particular">${I.pessoa}<b>Particular</b><small>horário, km e pedágio</small></button>
       <button class="atalho c-amarelo" data-novo="despesa">${I.chave}<b>Despesa</b><small>óleo, pneu, lavagem…</small></button>
+      <button class="atalho largo c-ciano" data-calcular>${I.calculo}<span><b>Calcular particular</b><small>quanto cobrar, com trânsito, carro e taxa do cartão</small></span></button>
     </div>
     <section class="cartao">
       <h3>${esc(nomeMes(mes))}</h3>
@@ -541,9 +545,11 @@ function escolherNovo() {
       <button class="atalho principal-a c-azul" data-n="abast">${I.bomba}<b>Abastecer</b></button>
       <button class="atalho c-violeta" data-n="corrida" data-app="99">${I.carro}<b>Corrida 99</b></button>
       <button class="atalho c-ciano" data-n="corrida" data-app="Particular">${I.pessoa}<b>Particular</b></button>
-      <button class="atalho c-amarelo" data-n="despesa">${I.chave}<b>Despesa</b></button></div>
+      <button class="atalho c-amarelo" data-n="despesa">${I.chave}<b>Despesa</b></button>
+      <button class="atalho largo c-ciano" data-calcular>${I.calculo}<span><b>Calcular particular</b><small>quanto cobrar</small></span></button></div>
     <div class="acoes"><button class="btn fantasma" id="x">Fechar</button></div>`, (d) => {
     $('#x', d).onclick = fechar;
+    $('[data-calcular]', d).onclick = () => formCalculo();
     d.querySelectorAll('[data-n]').forEach((b) => { b.onclick = () => novo(b.dataset.n, b.dataset.app); });
   });
 }
@@ -997,7 +1003,7 @@ function formCorrida(x = {}) {
       $('#bloco-km', d).hidden = !p;
       if (p) { $('#vaga-min', d).append(cMin); $('#vaga-km', d).append(cKm); } else linhaGanho.append(cKm, cMin);
       linhaGanho.classList.toggle('so-um', p);
-      if (!editando && !inicioMexido) { f.inicio.value = p ? '' : R.horaLocal(); f.inicio.classList.remove('calculado'); }
+      if (!editando && !inicioMexido && !x.inicio) { f.inicio.value = p ? '' : R.horaLocal(); f.inicio.classList.remove('calculado'); }
       if (p) {
         if (f.inicio.value && f.fim.value) f.minutos.classList.add('calculado');
         contaTempo('inicio'); mostraDica();
@@ -1078,6 +1084,200 @@ function formCorrida(x = {}) {
         veiculo_id: r.veiculo_id || vId || null, obs: r.obs?.trim() || null,
       };
     });
+  });
+}
+
+// ---------- calculadora de corrida particular ----------
+let _painel = null;  // linhas do painel, lidas uma vez por abertura do site
+const FORMAS = [['avista', 'Pix ou dinheiro'], ['debito', 'Débito'], ['credito', 'Crédito à vista'], ['parcelado', 'Crédito parcelado']];
+const PERTO = { lat: -23.264, lng: -47.299 };  // Itu: lugares da região aparecem primeiro na busca
+function formCalculo() {
+  const lugares = [...new Set(E.corridas.flatMap((c) => [c.origem, c.destino]).filter(Boolean))].sort();
+  const daqui = new Date(Date.now() + 30 * 60000);
+  const chave = (nome, t, sub, on) => `<label class="chave"><span>${t}<small class="fraco" style="display:block">${sub}</small></span><input type="checkbox" name="${nome}" ${on ? 'checked' : ''}></label>`;
+  abrir(`<form class="pilha calc" novalidate><h2>Calcular corrida particular</h2>
+    ${campo('Origem (onde o passageiro embarca)', `<div class="com-botao"><input name="origem" list="calc-lugares" autocomplete="off" maxlength="150" placeholder="rua e número, cidade"><button type="button" class="btn" id="calc-gps" aria-label="Usar onde estou como origem">${I.pino}</button></div>`)}
+    <select id="achou-origem" aria-label="Endereço encontrado da origem" hidden></select>
+    ${campo('Destino', '<input name="destino" list="calc-lugares" autocomplete="off" maxlength="150" placeholder="rua e número, cidade ou lugar">')}
+    <select id="achou-destino" aria-label="Endereço encontrado do destino" hidden></select>
+    <datalist id="calc-lugares">${lugares.map((l) => `<option value="${esc(l)}"></option>`).join('')}</datalist>
+    <div class="grade-2">${campo('Data', `<input type="date" name="data" value="${R.hojeLocal(daqui)}">`)}${campo('Hora de saída', `<input type="time" name="hora" value="${R.horaLocal(daqui)}">`)}</div>
+    ${selVeiculo(veiculoPadrao())}
+    <button type="button" class="btn largo" id="calc-rota">${I.pino} Buscar km e tempo</button>
+    <div class="dica" id="calc-dica" aria-live="polite"></div>
+    <div class="grade-2">${campo('Km da corrida', '<input name="km" inputmode="decimal">')}${campo('Minutos (com trânsito)', '<input name="minutos" inputmode="numeric">')}</div>
+    ${chave('idavolta', 'Ida e volta com o passageiro', 'dobra os km e busca o tempo da volta')}
+    ${chave('volta', 'Volto vazio', 'cobra os km e o tempo da volta sem passageiro', true)}
+    <div class="grade-3">
+      ${campo('Km até buscar', '<input name="busca" inputmode="decimal" placeholder="0">')}
+      ${campo('Espera (min)', '<input name="espera" inputmode="numeric" placeholder="0">')}
+      ${campo('Pedágio total R$', '<input name="pedagio" inputmode="numeric" data-moeda placeholder="0,00">')}
+    </div>
+    <div class="campo"><span class="rot-campo">Pagamento</span><div class="chips">${FORMAS.map(([k, n]) => `<label><input type="radio" name="forma" value="${k}" ${k === 'avista' ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div></div>
+    <div class="grade-2"><div id="vaga-parcelas" hidden>${campo('Parcelas', `<select name="parcelas">${Object.keys(C.TAXAS.parcelado).map((n) => `<option value="${n}">${n}x</option>`).join('')}</select>`)}</div>
+      <div id="vaga-taxa" hidden>${campo('Taxa da maquininha %', '<input name="taxa" inputmode="decimal">')}</div></div>
+    <section id="calc-res" aria-live="polite"></section>
+    <div class="acoes"><button type="button" class="btn fantasma esq" id="cancelar">Fechar</button><button type="button" class="btn" id="calc-copiar" disabled>Copiar</button><button type="button" class="btn primario" id="calc-lancar" disabled>Lançar</button></div></form>`, (d) => {
+    const f = $('form', d), dica = $('#calc-dica', d), res = $('#calc-res', d);
+    const pontos = { origem: null, destino: null };  // { texto, lugares: [...], i }
+    let rota = null;    // { ida, volta } da última busca
+    let base = null, erroBase = '', ultimo = null, buscando = 0;
+    f.onsubmit = (ev) => { ev.preventDefault(); $('#calc-rota', d).click(); };
+    $('#cancelar', d).onclick = fechar;
+
+    // ----- custo do carro (do painel) -----
+    const montaBase = () => {
+      if (!_painel) return;
+      const p = C.lePainel(_painel), dados = C.juntaDados(p, E), hoje = R.hojeLocal();
+      const vId = f.veiculo_id?.value || veiculoPadrao(), nome = C.nomeNoPainel(veiculoNome(vId), p.carros);
+      let custo = C.custoDoCarro(dados, nome, hoje), emprestado = null;
+      if (!custo) {  // carro novo: usa o custo do outro carro com mais km registrados
+        const outros = [...new Set(dados.abastecimentos.map((a) => a.veiculo))].map((n) => C.custoDoCarro(dados, n, hoje)).filter(Boolean).sort((a, b) => b.km - a.km);
+        custo = outros[0] || null; emprestado = custo?.carro || null;
+      }
+      base = { dados, custo, emprestado, nome, fatores: C.fatoresTransito(dados.corridas), excelente: +p.semaforo.l_exc > 0 && +p.semaforo.l_exc < 100 ? +p.semaforo.l_exc : C.EXCELENTE_PADRAO };
+    };
+    const carregaBase = async () => {
+      erroBase = '';
+      try { _painel ||= await D.carregarPainel(); montaBase(); } catch (e) { erroBase = e.message; }
+      if (d.contains(f)) { aplicaRota(); mostra(); }
+    };
+
+    // ----- lugares e rota -----
+    const limpaPonto = (n) => { pontos[n] = null; $('#achou-' + n, d).hidden = true; };
+    const mostraAchados = (n) => {
+      const s = $('#achou-' + n, d), p = pontos[n];
+      s.innerHTML = p.lugares.map((l, i) => `<option value="${i}" ${i === p.i ? 'selected' : ''}>${esc(l.nome)}</option>`).join('');
+      s.hidden = false;
+    };
+    const acha = async (n) => {
+      const texto = f[n].value.trim();
+      if (!texto) throw new Error(n === 'origem' ? 'Informe a origem.' : 'Informe o destino.');
+      if (pontos[n]?.texto !== texto) {
+        const l = await D.buscarLugares(texto, PERTO);
+        if (!l.length) throw new Error(`Não achei ${n === 'origem' ? 'a origem' : 'o destino'}. Escreva também a cidade, ou digite km e minutos.`);
+        pontos[n] = { texto, lugares: l, i: 0 };
+      }
+      mostraAchados(n);
+      return pontos[n].lugares[pontos[n].i];
+    };
+    const saida = () => new Date(`${f.data.value || R.hojeLocal()}T${f.hora.value || '12:00'}`);
+    // Minutos com o trânsito: já vêm prontos da TomTom; senão, tempo livre × demora dessa hora no seu histórico.
+    const comTransito = (r, quando) => (r.previsto ? r.minutos : r.minutos * C.fatorDaHora(base?.fatores, R.hojeLocal(quando), R.horaLocal(quando), r.km));
+    const esperaMin = () => R.num(f.espera.value) || 0;
+    const aplicaRota = () => {
+      if (!rota) return;
+      const ini = saida(), ida = comTransito(rota.ida, ini);
+      rota.minIda = ida; rota.minVolta = comTransito(rota.volta, new Date(ini.getTime() + (ida + esperaMin()) * 60000));
+      const iv = f.idavolta.checked;
+      const poe = (n, v) => { if (f[n].dataset.mao) return; f[n].value = v; f[n].classList.add('calculado'); };
+      poe('km', R.dec(rota.ida.km + (iv ? rota.volta.km : 0), 1));
+      poe('minutos', Math.round(ida + (iv ? rota.minVolta : 0)));
+      const extra = Math.round(ida - (rota.ida.livre ?? ida));
+      dica.textContent = `Ida: ${R.dec(rota.ida.km, 1)} km em ${Math.round(ida)} min${extra > 0 ? ` (${extra} min de trânsito)` : ', sem trânsito a mais'}. `
+        + (rota.ida.previsto ? 'Trânsito previsto pela TomTom para essa hora.' : 'Trânsito estimado pelas suas corridas nesse horário.') + ' Confira se os endereços acima estão certos e some o pedágio.';
+    };
+    const buscaRota = async () => {
+      const vez = ++buscando, bt = $('#calc-rota', d);
+      bt.disabled = true; dica.textContent = 'Buscando a rota…';
+      try {
+        const [o, t] = [await acha('origem'), await acha('destino')];
+        const ini = saida(), ida = await D.buscarRota(o, t, ini.toISOString());
+        const fim = new Date(ini.getTime() + (ida.minutos + esperaMin()) * 60000);
+        const volta = await D.buscarRota(t, o, fim.toISOString());
+        if (vez !== buscando) return;
+        rota = { ida, volta }; delete f.km.dataset.mao; delete f.minutos.dataset.mao;
+        aplicaRota(); mostra();
+      } catch (e) { if (vez === buscando) dica.textContent = e.message; }
+      finally { if (vez === buscando) bt.disabled = false; }
+    };
+    // Endereço ou horário mudou: a rota antiga não vale mais.
+    const esqueceRota = () => {
+      if (!rota && !buscando) return;
+      buscando++; rota = null; $('#calc-rota', d).disabled = false;
+      ['km', 'minutos'].forEach((n) => { if (!f[n].dataset.mao) f[n].value = ''; });
+      dica.textContent = 'Toque em "Buscar km e tempo" para atualizar.'; mostra();
+    };
+    ['origem', 'destino'].forEach((n) => {
+      f[n].addEventListener('input', () => { limpaPonto(n); esqueceRota(); });
+      $('#achou-' + n, d).onchange = (ev) => { pontos[n].i = +ev.target.value; buscaRota(); };
+    });
+    ['data', 'hora'].forEach((n) => f[n].addEventListener('change', () => { if (rota) { if (rota.ida.previsto) buscaRota(); else { aplicaRota(); mostra(); } } }));
+    $('#calc-rota', d).onclick = buscaRota;
+    $('#calc-gps', d).onclick = async (ev) => {
+      const b = ev.currentTarget; b.disabled = true; dica.textContent = 'Pegando sua localização…';
+      try {
+        const g = await pegaGps(); const nome = await enderecoDoPonto(g.lat, g.lng).catch(() => null) || 'Onde estou';
+        esqueceRota(); f.origem.value = nome; pontos.origem = { texto: nome, lugares: [{ nome, lat: g.lat, lng: g.lng }], i: 0 }; dica.textContent = 'Origem: onde você está.';
+      } catch (e) { dica.textContent = erroGps(e); }
+      b.disabled = false;
+    };
+
+    // ----- preço -----
+    const taxaAtual = () => (f.forma.value === 'avista' ? 0 : Math.min(60, Math.max(0, R.num(f.taxa.value) || 0)));
+    const ajustaTaxa = () => {
+      const k = f.forma.value;
+      $('#vaga-parcelas', d).hidden = k !== 'parcelado'; $('#vaga-taxa', d).hidden = k === 'avista';
+      f.taxa.value = R.dec(C.taxaDe(k, +f.parcelas.value), 2);
+    };
+    const mostra = () => {
+      const km = R.num(f.km.value), minutos = R.num(f.minutos.value);
+      ultimo = null;
+      if (erroBase) res.innerHTML = `<div class="faixa">Não consegui ler o custo do carro no painel: ${esc(erroBase)} <button type="button" class="btn pequeno" id="calc-denovo">Tentar de novo</button></div>`;
+      else if (!base) res.innerHTML = '<p class="fraco">Lendo o custo do carro no painel…</p>';
+      else if (!base.custo) res.innerHTML = '<div class="faixa">Ainda não há abastecimentos com hodômetro suficientes para saber o custo por km.</div>';
+      else if (!(km > 0) || !(minutos > 0)) res.innerHTML = '<p class="fraco">Busque a rota, ou digite km e minutos, para ver o preço.</p>';
+      else {
+        const iv = f.idavolta.checked, volta = f.volta.checked && !iv;
+        const kmBusca = R.num(f.busca.value) || 0;
+        const r = C.calculaPreco({
+          km, minutos, kmBusca, minBusca: kmBusca * minutos / km,  // mesma velocidade da corrida
+          kmVolta: volta ? (f.km.dataset.mao || !rota ? km : rota.volta.km) : 0, minVolta: volta ? (f.minutos.dataset.mao || !rota ? minutos : rota.minVolta) : 0,
+          espera: esperaMin(), pedagio: R.num(f.pedagio.value) || 0, taxa: taxaAtual(), custo: base.custo, excelente: base.excelente,
+        });
+        ultimo = { r, km, minutos };
+        const ref = C.referenciaApps(base.dados.corridas, km, R.hojeLocal());
+        const li = (a, b, c = '') => `<li class="${c}"><span>${a}</span><b>${b}</b></li>`;
+        const porque = { km: 'O que definiu o preço foram os km rodados.', tempo: `O que definiu o preço foi o tempo (trânsito e espera): sua hora vale ${R.reais(r.valorHora)}.`, painel: 'O que definiu o preço foi o mínimo para sair Excelente no semáforo do painel.' }[r.regra];
+        res.innerHTML = `<div class="calc-preco"><div class="rotulo">Cobrar ${esc(FORMAS.find(([k]) => k === f.forma.value)[1].toLowerCase())}${f.forma.value === 'parcelado' ? ` em ${f.parcelas.value}x` : ''}</div>
+            <div class="valor num">${R.reais(r.preco)}</div><span class="selo exc">Excelente · ${Math.floor(r.margem * 100 + 1e-6)}% de lucro</span></div>
+          <div class="grade-3 calc-op">${[['Pix/dinheiro', r.opcoes.avista], ['Débito', r.opcoes.debito], ['Crédito', r.opcoes.credito]].map(([n, v]) => `<div class="metrica"><div class="rotulo">${n}</div><div class="valor">${R.reais(v).replace(',00', '')}</div></div>`).join('')}</div>
+          <ul class="calc-contas">
+            ${li('Combustível', '− ' + R.reais(r.combustivel))}
+            ${li('Manutenção, IPVA e seguro', '− ' + R.reais(r.custoCarro - r.combustivel))}
+            ${r.pedagio ? li('Pedágio (repassado sem lucro)', '− ' + R.reais(r.pedagio)) : ''}
+            ${r.valorTaxa ? li(`Maquininha (${R.dec(taxaAtual(), 2)}%)`, '− ' + R.reais(r.valorTaxa)) : ''}
+            ${li('Sobra para você', R.reais(r.lucro), 'tot')}
+            ${li('Por hora ocupada', R.reais(r.lucroHora))}
+          </ul>
+          <p class="fraco">${R.dec(r.kmTotal, 1)} km e ${R.duracaoCurta(r.minTotal * 60000)} no total. ${porque}${base.emprestado ? ` ${esc(base.nome)} ainda tem poucos dados: usei o custo do ${esc(base.emprestado)}.` : ''}</p>
+          ${ref ? `<p class="calc-ref">Para comparar: numa corrida deste tamanho, o passageiro costuma pagar cerca de <b>${R.reais(ref.valor)}</b> na Uber ou 99 (${ref.n} corridas suas no último ano, sem contar a volta vazia).</p>` : ''}`;
+      }
+      $('#calc-denovo', d)?.addEventListener('click', carregaBase);
+      $('#calc-copiar', d).disabled = $('#calc-lancar', d).disabled = !ultimo;
+    };
+    const quando = () => `${nomeDia(f.data.value || R.hojeLocal())} às ${f.hora.value || '—'}`;
+    $('#calc-copiar', d).onclick = async () => {
+      const k = f.forma.value, pag = FORMAS.find(([x]) => x === k)[1].toLowerCase() + (k === 'parcelado' ? ` em ${f.parcelas.value}x` : '');
+      const traj = [f.origem.value.trim(), f.destino.value.trim()].filter(Boolean).join(' → ');
+      const t = ['Orçamento da corrida', traj && traj + (f.idavolta.checked ? ' (ida e volta)' : ''), quando(), `Valor: ${R.reais(ultimo.r.preco)} (${pag})${ultimo.r.pedagio ? ', pedágio incluído' : ''}`].filter(Boolean).join('\n');
+      try { await navigator.clipboard.writeText(t); aviso('Orçamento copiado'); } catch { aviso('O aparelho não deixou copiar.', true); }
+    };
+    $('#calc-lancar', d).onclick = () => {
+      const { r, km, minutos } = ultimo, cartao = f.forma.value !== 'avista';
+      // Com cartão, o ganho é o que sobra depois da taxa; o que o passageiro pagou vai no campo próprio.
+      formCorrida({ app: 'Particular', data: f.data.value, inicio: f.hora.value, fim: R.somaHora(f.hora.value, minutos), minutos: Math.round(minutos), km, valor: r.liquido, pago_usuario: cartao ? r.preco : null,
+        pedagio: r.pedagio, pagamento: cartao ? 'Cartão' : 'Pix', origem: f.origem.value.trim(), destino: f.destino.value.trim(), veiculo_id: f.veiculo_id?.value || veiculoPadrao() });
+    };
+    f.km.addEventListener('input', () => { f.km.dataset.mao = '1'; f.km.classList.remove('calculado'); });
+    f.minutos.addEventListener('input', () => { f.minutos.dataset.mao = '1'; f.minutos.classList.remove('calculado'); });
+    f.querySelectorAll('[name=forma],[name=parcelas]').forEach((i) => i.addEventListener('change', () => { ajustaTaxa(); mostra(); }));
+    f.idavolta.addEventListener('change', () => { f.volta.closest('label').hidden = f.idavolta.checked; aplicaRota(); mostra(); });
+    f.volta.addEventListener('change', mostra);
+    f.espera.addEventListener('input', aplicaRota);
+    f.veiculo_id?.addEventListener('change', () => { montaBase(); mostra(); });
+    ['km', 'minutos', 'busca', 'espera', 'pedagio', 'taxa'].forEach((n) => f[n].addEventListener('input', mostra));
+    ajustaTaxa(); mostra(); carregaBase();
   });
 }
 
