@@ -28,7 +28,6 @@ const I = {
   play: ic('<path d="M7 4v16l13-8z"/>'),
   pausa: ic('<path d="M8 5v14M16 5v14"/>'),
   parar: ic('<rect x="6" y="6" width="12" height="12" rx="2"/>'),
-  calculo: ic('<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8.5 7h7M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 16.5h.01M12 16.5h.01M15.5 16.5h.01"/>'),
   relogio: ic('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
 };
 const ABAS = [['inicio', 'Início'], ['historico', 'Histórico'], ['ajustes', 'Ajustes']];
@@ -364,7 +363,7 @@ function telaInicio() {
       <button class="atalho c-violeta" data-novo="corrida" data-app="99">${I.carro}<b>Corrida 99</b><small>ou Lalamove, iFood · por print</small></button>
       <button class="atalho c-ciano" data-novo="corrida" data-app="Particular">${I.pessoa}<b>Particular</b><small>horário, km e pedágio</small></button>
       <button class="atalho c-amarelo" data-novo="despesa">${I.chave}<b>Despesa</b><small>óleo, pneu, lavagem…</small></button>
-      <button class="atalho largo c-ciano" data-calcular>${I.calculo}<span><b>Calcular particular</b><small>quanto cobrar, com trânsito, carro e taxa do cartão</small></span></button>
+      <button class="atalho largo c-ciano" data-calcular><img class="marca-calc" src="assets/tarifometro.svg" width="46" height="46" alt=""><span><b>Tarifômetro</b><small>quanto cobrar na corrida particular, com trânsito, carro e taxa do cartão</small></span></button>
     </div>
     <section class="cartao">
       <h3>${esc(nomeMes(mes))}</h3>
@@ -546,7 +545,7 @@ function escolherNovo() {
       <button class="atalho c-violeta" data-n="corrida" data-app="99">${I.carro}<b>Corrida 99</b></button>
       <button class="atalho c-ciano" data-n="corrida" data-app="Particular">${I.pessoa}<b>Particular</b></button>
       <button class="atalho c-amarelo" data-n="despesa">${I.chave}<b>Despesa</b></button>
-      <button class="atalho largo c-ciano" data-calcular>${I.calculo}<span><b>Calcular particular</b><small>quanto cobrar</small></span></button></div>
+      <button class="atalho largo c-ciano" data-calcular><img class="marca-calc" src="assets/tarifometro.svg" width="46" height="46" alt=""><span><b>Tarifômetro</b><small>quanto cobrar na corrida particular</small></span></button></div>
     <div class="acoes"><button class="btn fantasma" id="x">Fechar</button></div>`, (d) => {
     $('#x', d).onclick = fechar;
     $('[data-calcular]', d).onclick = () => formCalculo();
@@ -1087,7 +1086,7 @@ function formCorrida(x = {}) {
   });
 }
 
-// ---------- calculadora de corrida particular ----------
+// ---------- Tarifômetro: calculadora de corrida particular ----------
 let _painel = null;  // linhas do painel, lidas uma vez por abertura do site
 const FORMAS = [['avista', 'Pix ou dinheiro'], ['debito', 'Débito'], ['credito', 'Crédito à vista'], ['parcelado', 'Crédito parcelado']];
 const PERTO = { lat: -23.264, lng: -47.299 };  // Itu: lugares da região aparecem primeiro na busca
@@ -1095,7 +1094,7 @@ function formCalculo() {
   const lugares = [...new Set(E.corridas.flatMap((c) => [c.origem, c.destino]).filter(Boolean))].sort();
   const daqui = new Date(Date.now() + 30 * 60000);
   const chave = (nome, t, sub, on) => `<label class="chave"><span>${t}<small class="fraco" style="display:block">${sub}</small></span><input type="checkbox" name="${nome}" ${on ? 'checked' : ''}></label>`;
-  abrir(`<form class="pilha calc" novalidate><h2>Calcular corrida particular</h2>
+  abrir(`<form class="pilha calc" novalidate><div class="calc-topo"><img class="marca-calc" src="assets/tarifometro.svg" width="46" height="46" alt=""><div><h2>Tarifômetro</h2><small class="fraco">quanto cobrar na corrida particular</small></div></div>
     ${campo('Origem (onde o passageiro embarca)', `<div class="com-botao"><input name="origem" list="calc-lugares" autocomplete="off" maxlength="150" placeholder="rua e número, cidade"><button type="button" class="btn" id="calc-gps" aria-label="Usar onde estou como origem">${I.pino}</button></div>`)}
     <select id="achou-origem" aria-label="Endereço encontrado da origem" hidden></select>
     ${campo('Destino', '<input name="destino" list="calc-lugares" autocomplete="off" maxlength="150" placeholder="rua e número, cidade ou lugar">')}
