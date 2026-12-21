@@ -8,7 +8,9 @@ const soma = (l, f) => l.reduce((s, x) => s + (Number(f(x)) || 0), 0);
 const dias = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
 const MANUT = ['Troca de óleo', 'Revisão', 'Pneus', 'Freios', 'Alinhamento e balanceamento', 'Peças'];
 const SERVICOS = ['Troca de óleo', 'Manutenção', 'Pneus', 'Freios', 'Revisão'];
-export const EXCELENTE_PADRAO = 71;  // % de lucro a partir do qual a corrida é "Excelente" no semáforo do painel
+// Lucro escolhido conforme o cliente: as mesmas faixas (% mínima) do semáforo do painel, ou as que foram salvas lá.
+export const NIVEIS = [['excelente', 'Excelente', 'l_exc', 71], ['bom', 'Bom', 'l_boa', 61], ['medio', 'Médio', 'l_media', 46]];
+export const faixasDeLucro = (semaforo = {}) => Object.fromEntries(NIVEIS.map(([k, , campo, padrao]) => [k, +semaforo[campo] > 0 && +semaforo[campo] < 100 ? +semaforo[campo] : padrao]));
 
 // Maiores taxas achadas entre as maquininhas do Brasil, pesquisa de 21/12/2026 (tabelas normais, sem promoção).
 // Débito: InfinitePay Elo/Amex. Crédito à vista: InfinitePay recebendo na hora. 2x a 11x: Ton até R$ 3 mil/mês
@@ -152,12 +154,12 @@ export function motivoAdicional(data, hora, aj = AJUSTES_PADRAO) {
 }
 
 // ---------- preço ----------
-// Preço = maior entre três contas (todas com o lucro "Excelente") + pedágio pelo valor pago, depois a taxa da maquininha.
+// Preço = maior entre três contas (todas com o lucro escolhido) + pedágio pelo valor pago, depois a taxa da maquininha.
 //  km:     todos os km (busca, corrida e volta vazia) × custo por km ÷ (1 − lucro)
 //  tempo:  todas as horas (com espera) × valor da hora, que é o preço do km × sua velocidade média. Pesa com trânsito ou espera.
-//  painel: o mínimo para a corrida sair "Excelente" no semáforo (conta só o km com passageiro e a sua média de km vazio)
-export function calculaPreco({ km, minutos, kmBusca = 0, minBusca = 0, kmVolta = 0, minVolta = 0, espera = 0, pedagio = 0, taxa = 0, adicional = 0, precoMinimo = 0, extras = 0, custo, excelente = EXCELENTE_PADRAO }) {
-  const m = excelente / 100;
+//  painel: o mínimo para a corrida sair na faixa escolhida no semáforo (conta só o km com passageiro e a sua média de km vazio)
+export function calculaPreco({ km, minutos, kmBusca = 0, minBusca = 0, kmVolta = 0, minVolta = 0, espera = 0, pedagio = 0, taxa = 0, adicional = 0, precoMinimo = 0, extras = 0, custo, lucroAlvo = 71 }) {
+  const m = lucroAlvo / 100;
   const combustivel = Math.max(custo.comb, custo.combAgora || 0);
   const custoKm = combustivel + custo.man + custo.ipva + custo.seguro;  // sem o pedágio médio: entra o desta corrida
   const kmTotal = km + kmBusca + kmVolta, minTotal = minutos + minBusca + minVolta + espera;
@@ -174,7 +176,9 @@ export function calculaPreco({ km, minutos, kmBusca = 0, minBusca = 0, kmVolta =
   const preco = comTaxa(taxa), valorTaxa = r2(preco * taxa / 100), liquido = r2(preco - valorTaxa);
   const corrida = liquido - pedagio, lucro = corrida - custoCarro;
   return {
-    preco, valorTaxa, liquido, pedagio, custoCarro: r2(custoCarro), custoKm, combustivel: r2(kmTotal * combustivel), lucro: r2(lucro), margem: corrida > 0 ? lucro / corrida : 0,
+    preco, valorTaxa, liquido, pedagio, custoCarro: r2(custoCarro), custoKm, combustivel: r2(kmTotal * combustivel), lucro: r2(lucro), 
+    // O menor entre o lucro desta corrida e o que o semáforo do painel vai mostrar.
+    margem: corrida > 0 ? Math.min(lucro / corrida, 1 - km * custo.porKmPassageiro / liquido) : 0,
     lucroHora: minTotal ? r2(lucro / (minTotal / 60)) : null, kmTotal, minTotal, regra, contas, extras, valorAdicional: regra === 'minimo' ? 0 : r2(valorAdicional), valorHora: r2(valorHora),
     opcoes: { avista: comTaxa(0), debito: comTaxa(TAXAS.debito), credito: comTaxa(TAXAS.credito) },
   };

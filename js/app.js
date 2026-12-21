@@ -1107,7 +1107,7 @@ function formCalculo() {
     <div class="dica" id="calc-dica" aria-live="polite"></div>
     <div class="grade-2">${campo('Km da corrida', '<input name="km" inputmode="decimal">')}${campo('Minutos (com trânsito)', '<input name="minutos" inputmode="numeric">')}</div>
     ${chave('idavolta', 'Ida e volta com o passageiro', 'dobra os km e busca o tempo da volta')}
-    ${chave('volta', 'Volto vazio', 'cobra os km e o tempo da volta sem passageiro', true)}
+    ${chave('volta', 'Volto vazio', 'opcional: cobra também os km e o tempo da volta')}
     <div class="grade-3">
       ${campo('Km até buscar', '<input name="busca" inputmode="decimal" placeholder="0">')}
       ${campo('Espera (min)', '<input name="espera" inputmode="numeric" placeholder="0">')}
@@ -1119,6 +1119,7 @@ function formCalculo() {
       <div class="grade-3">${campo('Adicional %', '<input name="aj_noite_pct" inputmode="decimal">')}${campo('Noite começa', '<input type="time" name="aj_noite_ini">')}${campo('Noite termina', '<input type="time" name="aj_noite_fim">')}</div>
       <div class="grade-2">${campo('Valor mínimo R$', '<input name="aj_minimo" inputmode="numeric" data-moeda>')}${C.EXTRAS.map(([k, n]) => campo(n + ' R$', `<input name="aj_${k}" inputmode="numeric" data-moeda>`)).join('')}</div>
       <button type="button" class="btn largo" id="calc-salva-aj">Salvar valores</button></div></details>
+    <div class="campo"><span class="rot-campo">Lucro para este cliente</span><div class="chips">${C.NIVEIS.map(([k, n, , p], i) => `<label><input type="radio" name="nivel" value="${k}" ${i ? '' : 'checked'}><span>${n} <small id="calc-n-${k}">${p}%</small></span></label>`).join('')}</div></div>
     <div class="campo"><span class="rot-campo">Pagamento</span><div class="chips">${FORMAS.map(([k, n]) => `<label><input type="radio" name="forma" value="${k}" ${k === 'avista' ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div></div>
     <div class="grade-2"><div id="vaga-parcelas" hidden>${campo('Parcelas', `<select name="parcelas">${Object.keys(C.TAXAS.parcelado).map((n) => `<option value="${n}">${n}x</option>`).join('')}</select>`)}</div>
       <div id="vaga-taxa" hidden>${campo('Taxa da maquininha %', '<input name="taxa" inputmode="decimal">')}</div></div>
@@ -1141,7 +1142,8 @@ function formCalculo() {
         const outros = [...new Set(dados.abastecimentos.map((a) => a.veiculo))].map((n) => C.custoDoCarro(dados, n, hoje)).filter(Boolean).sort((a, b) => b.km - a.km);
         custo = outros[0] || null; emprestado = custo?.carro || null;
       }
-      base = { dados, custo, emprestado, nome, fatores: C.fatoresTransito(dados.corridas), excelente: +p.semaforo.l_exc > 0 && +p.semaforo.l_exc < 100 ? +p.semaforo.l_exc : C.EXCELENTE_PADRAO };
+      base = { dados, custo, emprestado, nome, fatores: C.fatoresTransito(dados.corridas), faixas: C.faixasDeLucro(p.semaforo) };
+      C.NIVEIS.forEach(([k]) => { $('#calc-n-' + k, d).textContent = base.faixas[k] + '%'; });
     };
     const carregaBase = async () => {
       erroBase = '';
@@ -1267,19 +1269,21 @@ function formCalculo() {
         const iv = f.idavolta.checked, volta = f.volta.checked && !iv;
         const kmBusca = R.num(f.busca.value) || 0;
         const soma = C.EXTRAS.reduce((s, [k]) => s + (f['ex_' + k].checked ? aj[k] : 0), 0);
-        const r = C.calculaPreco({
+        const com = (nivel) => C.calculaPreco({
           km, minutos, kmBusca, minBusca: kmBusca * minutos / km,  // mesma velocidade da corrida
           kmVolta: volta ? (f.km.dataset.mao || !rota ? km : rota.volta.km) : 0, minVolta: volta ? (f.minutos.dataset.mao || !rota ? minutos : rota.minVolta) : 0,
-          espera: esperaMin(), pedagio: R.num(f.pedagio.value) || 0, taxa: taxaAtual(), adicional: f.adicional.checked ? aj.noite_pct : 0, precoMinimo: aj.minimo, extras: soma, custo: base.custo, excelente: base.excelente,
+          espera: esperaMin(), pedagio: R.num(f.pedagio.value) || 0, taxa: taxaAtual(), adicional: f.adicional.checked ? aj.noite_pct : 0, precoMinimo: aj.minimo, extras: soma, custo: base.custo, lucroAlvo: base.faixas[nivel],
         });
+        const nivel = f.nivel.value, r = com(nivel), nomeNivel = C.NIVEIS.find(([k]) => k === nivel)[1];
         ultimo = { r, km, minutos };
         const ref = C.referenciaApps(base.dados.corridas, km, R.hojeLocal());
         const li = (a, b, c = '') => `<li class="${c}"><span>${a}</span><b>${b}</b></li>`;
-        const porque = { km: 'O que definiu o preço foram os km rodados.', tempo: `O que definiu o preço foi o tempo (trânsito e espera): sua hora vale ${R.reais(r.valorHora)}.`, painel: 'O que definiu o preço foi o mínimo para sair Excelente no semáforo do painel.', minimo: 'Valeu o seu valor mínimo.' }[r.regra]
+        const porque = { km: 'O que definiu o preço foram os km rodados.', tempo: `O que definiu o preço foi o tempo (trânsito e espera): sua hora vale ${R.reais(r.valorHora)}.`, painel: `O que definiu o preço foi o mínimo para sair ${nomeNivel} no painel, que já conta a sua média de km sem passageiro.`, minimo: 'Valeu o seu valor mínimo.' }[r.regra]
           + (r.valorAdicional ? ` Inclui ${R.reais(r.valorAdicional)} do adicional de noite, domingo ou feriado.` : '') + (r.extras ? ` Inclui ${R.reais(r.extras)} de extras.` : '');
         res.innerHTML = `<div class="calc-preco"><div class="rotulo">Cobrar ${esc(FORMAS.find(([k]) => k === f.forma.value)[1].toLowerCase())}${f.forma.value === 'parcelado' ? ` em ${f.parcelas.value}x` : ''}</div>
-            <div class="valor num">${R.reais(r.preco)}</div><span class="selo exc">Excelente · ${Math.floor(r.margem * 100 + 1e-6)}% de lucro</span></div>
+            <div class="valor num">${R.reais(r.preco)}</div><span class="selo exc n-${nivel}">${nomeNivel} · ${Math.floor(r.margem * 100 + 1e-6)}% de lucro</span></div>
           <div class="grade-3 calc-op">${[['Pix/dinheiro', r.opcoes.avista], ['Débito', r.opcoes.debito], ['Crédito', r.opcoes.credito]].map(([n, v]) => `<div class="metrica"><div class="rotulo">${n}</div><div class="valor">${R.reais(v).replace(',00', '')}</div></div>`).join('')}</div>
+          <p class="fraco calc-niveis">Nesta forma de pagamento: ${C.NIVEIS.map(([k, n]) => `${n.toLowerCase()} <b>${R.reais(com(k).preco).replace(',00', '')}</b>`).join(' · ')}</p>
           <ul class="calc-contas">
             ${li('Combustível', '− ' + R.reais(r.combustivel))}
             ${li('Manutenção, IPVA e seguro', '− ' + R.reais(r.custoCarro - r.combustivel))}
@@ -1312,6 +1316,7 @@ function formCalculo() {
     f.querySelectorAll('[name=forma],[name=parcelas]').forEach((i) => i.addEventListener('change', () => { ajustaTaxa(); mostra(); }));
     f.idavolta.addEventListener('change', () => { f.volta.closest('label').hidden = f.idavolta.checked; aplicaRota(); mostra(); });
     f.volta.addEventListener('change', mostra);
+    f.querySelectorAll('[name=nivel]').forEach((i) => i.addEventListener('change', mostra));
     f.espera.addEventListener('input', aplicaRota);
     f.veiculo_id?.addEventListener('change', () => { montaBase(); mostra(); });
     ['km', 'minutos', 'busca', 'espera', 'pedagio', 'taxa'].forEach((n) => f[n].addEventListener('input', mostra));

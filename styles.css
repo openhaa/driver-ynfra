@@ -328,3 +328,7 @@ label.btn[aria-disabled=true] { opacity: .5; pointer-events: none; }
 .calc-contas li b { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .calc-contas li.tot b { color: var(--ok); font-size: 1.08rem; }
 .calc-ref { font-size: .86rem; color: var(--texto-2); border-left: 3px solid var(--alerta); padding-left: 10px; }
+.selo.exc.n-bom { color: var(--ok); border-color: var(--ok); }
+.selo.exc.n-medio { color: var(--alerta); border-color: var(--alerta); }
+.calc-niveis { text-align: center; margin: 10px 0 0; }
+.calc-niveis b { color: var(--texto); }

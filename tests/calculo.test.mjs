@@ -56,3 +56,11 @@ assert.equal(C.motivoAdicional('2026-12-22', '18:00'), null);
 assert.match(C.motivoAdicional('2026-12-22', '20:00'), /noite/); assert.match(C.motivoAdicional('2026-12-22', '05:59'), /noite/);
 assert.equal(C.motivoAdicional('2026-12-22', '06:00'), null); assert.equal(C.motivoAdicional('2026-12-20', '12:00'), 'domingo');
 console.log('ok adicionais');
+
+// lucro escolhido: mesmas faixas do semáforo do painel
+assert.deepEqual(C.faixasDeLucro({}), { excelente: 71, bom: 61, medio: 46 });
+assert.deepEqual(C.faixasDeLucro({ l_boa: 55 }), { excelente: 71, bom: 55, medio: 46 });
+const [px, pb, pm] = [71, 61, 46].map((lucroAlvo) => C.calculaPreco({ km: 40, minutos: 40, lucroAlvo, custo }));
+assert.ok(px.preco > pb.preco && pb.preco > pm.preco);
+[[px, 71], [pb, 61], [pm, 46]].forEach(([r, n]) => assert.equal(Math.floor(r.margem * 100), n));
+console.log('ok faixas de lucro');
