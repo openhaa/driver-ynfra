@@ -307,3 +307,4 @@ label.btn[aria-disabled=true] { opacity: .5; pointer-events: none; }
 .itens-nota .it-esc { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .itens-nota .it-esc select { flex: 1; min-width: 120px; min-height: 38px; padding: 6px 10px; }
 .itens-nota li.duvida .it-desc b { color: var(--alerta); }
+#bloco-part label:has([name="origem"]), #bloco-part label:has([name="destino"]) { grid-column: 1 / -1; }
