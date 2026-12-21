@@ -1077,6 +1077,16 @@ function formCorrida(x = {}) {
   });
 }
 
+// Quantidade do item: inteira em "un", com 3 casas em kg e L.
+const attrQtd = (un) => (R.unidadeItem(un) === 'un' ? 'min="1" step="1" inputmode="numeric"' : 'min="0" step="0.001" inputmode="decimal" placeholder="0,000"');
+const selUnidade = (attr, un, estilo = 'padding-inline:6px') => `<select ${attr} aria-label="Unidade" style="${estilo}">${R.UNIDADES.map((u) => `<option ${u === R.unidadeItem(un) ? 'selected' : ''}>${u}</option>`).join('')}</select>`;
+// Ao trocar de unidade, o "1" padrão não vira "1 kg": o campo fica vazio para a pessoa digitar o peso.
+function trocaUnidade(inp, un) {
+  const conta = un === 'un';
+  inp.step = conta ? '1' : '0.001'; inp.min = conta ? '1' : '0'; inp.inputMode = conta ? 'numeric' : 'decimal'; inp.placeholder = conta ? '' : '0,000';
+  if (conta) inp.value = R.qtdItem(inp.value, 'un'); else if (inp.value === '1') inp.value = '';
+}
+
 function formDespesa(x = null) {
   const vId = x?.veiculo_id || veiculoPadrao();
   // Alimentação grava como "Alimentação: Comida" ou "Alimentação: Bebida".
@@ -1098,33 +1108,35 @@ function formDespesa(x = null) {
     const f = $('form', d);
     const ajusta = () => { $('#bloco-alim', d).hidden = f.querySelector('input[name=tipo]:checked')?.value !== 'Alimentação'; };
     f.querySelectorAll('input[name=tipo]').forEach((i) => i.addEventListener('change', ajusta)); ajusta();
-    // ----- itens da alimentação à mão (quantidade + tipo); escreve a descrição "2× Salgado, Refrigerante" -----
+    // ----- itens da alimentação à mão (quantidade + unidade + tipo); escreve a descrição "2× Salgado, 0,206 kg Doce" -----
     const iaBox = $('#ia-linhas', d);
     const catAtual = () => f.querySelector('input[name=alim]:checked')?.value || 'Comida';
     const listaTipos = () => (catAtual() === 'Bebida' ? R.TIPOS_BEBIDA : R.TIPOS_COMIDA);
     let iaExtra = [];  // partes da descrição que não são tipo conhecido (ficam no fim)
-    const iaLinha = (q = 1, t = '') => {
-      const el = document.createElement('div'); el.className = 'ia-linha'; el.style.cssText = 'display:grid;grid-template-columns:4.2em 1fr auto;gap:6px;align-items:center';
+    const iaLinha = (q = 1, t = '', un = 'un') => {
+      const el = document.createElement('div'); el.className = 'ia-linha'; el.style.cssText = 'display:grid;grid-template-columns:5em 4.4em 1fr auto;gap:6px;align-items:center';
       const ops = [...new Set([...listaTipos(), ...(t ? [t] : [])])];
-      el.innerHTML = `<input type="number" min="1" step="1" inputmode="numeric" data-ia="q" value="${q}" aria-label="Quantidade" style="text-align:center">
+      el.innerHTML = `<input type="number" ${attrQtd(un)} data-ia="q" value="${q ?? ''}" aria-label="Quantidade" style="text-align:center;padding-inline:6px">
+        ${selUnidade('data-ia="u"', un)}
         <select data-ia="t"><option value="">tipo…</option>${ops.map((o) => `<option ${o === t ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>
         <button type="button" class="btn pequeno fantasma" aria-label="Tirar item">✕</button>`;
       $('button', el).onclick = () => { el.remove(); iaEscreve(); };
+      $('[data-ia=u]', el).addEventListener('input', (ev) => trocaUnidade($('[data-ia=q]', el), ev.target.value));
       el.querySelectorAll('input,select').forEach((i) => i.addEventListener('input', iaEscreve));
       iaBox.appendChild(el);
     };
     const iaEscreve = () => {
       const partes = [...iaBox.querySelectorAll('.ia-linha')].map((el) => {
-        const t = $('[data-ia=t]', el).value, q = Math.max(1, Math.round(R.num($('[data-ia=q]', el).value) || 1));
-        return t ? (q > 1 ? `${q}× ${t}` : t) : null;
+        const t = $('[data-ia=t]', el).value;
+        return t ? R.textoItem($('[data-ia=q]', el).value, $('[data-ia=u]', el).value, t) : null;
       }).filter(Boolean);
       f.descricao.value = [...partes, ...iaExtra].join(', ');
     };
     const iaMonta = () => {
       iaBox.innerHTML = ''; iaExtra = [];
-      for (const p of String(f.descricao.value || '').split(',').map((z) => z.trim()).filter(Boolean)) {
-        const m = p.match(/^(\d+)\s*[×x]\s*(.+)$/i); const q = m ? +m[1] : 1, t = (m ? m[2] : p).trim();
-        if ([...R.TIPOS_COMIDA, ...R.TIPOS_BEBIDA].includes(t)) iaLinha(q, t); else iaExtra.push(p);
+      for (const { q, un, tipo, texto } of R.leItens(f.descricao.value)) {
+        // aceita um nome depois do tipo: "0,206 kg Doce (Carolina)"
+        if ([...R.TIPOS_COMIDA, ...R.TIPOS_BEBIDA].includes(tipo.replace(/\s*\(.*\)$/, ''))) iaLinha(q, tipo, un); else iaExtra.push(texto);
       }
       if (!iaBox.children.length) iaLinha();
     };
@@ -1148,7 +1160,7 @@ function formDespesa(x = null) {
       if (!faltam && cats.length === 1) f.descricao.value = g[cats[0]].tipos.join(', ');
     };
     const montaItens = () => {
-      boxItens.innerHTML = `<ul class="lista itens-nota">${nota.itens.map((i, k) => `<li class="${i.duvida ? 'duvida' : ''}"><div class="it-desc"><b>${i.duvida ? '? ' : ''}${esc(i.descricao)}</b><span><input type="number" min="1" step="1" inputmode="numeric" data-q="${k}" value="${Math.max(1, Math.round(R.num(i.quantidade) || 1))}" aria-label="Quantidade" style="width:3.2em;padding:2px 4px;margin-right:6px;text-align:center">un · ${i.valor != null ? R.reais(i.valor) : ''}</span></div>
+      boxItens.innerHTML = `<ul class="lista itens-nota">${nota.itens.map((i, k) => `<li class="${i.duvida ? 'duvida' : ''}"><div class="it-desc"><b>${i.duvida ? '? ' : ''}${esc(i.descricao)}</b><span style="display:flex;gap:6px;align-items:center"><input type="number" ${attrQtd(i.unidade)} data-q="${k}" value="${R.qtdItem(i.quantidade, i.unidade) ?? ''}" aria-label="Quantidade" style="width:5.6em;min-height:38px;padding:2px 6px;text-align:center">${selUnidade(`data-u="${k}"`, i.unidade, 'width:auto;min-height:38px;padding:2px 6px')}<b style="margin-left:auto">${i.valor != null ? R.reais(i.valor) : ''}</b></span></div>
           <div class="it-esc"><div class="chips">${['Comida', 'Bebida'].map((c) => `<label><input type="radio" name="cat${k}" value="${c}" ${i.categoria === c ? 'checked' : ''}><span>${c}</span></label>`).join('')}</div>
           <select data-k="${k}" ${i.categoria ? '' : 'hidden'}>${opcoesTipo(i.categoria, i.tipo)}</select></div></li>`).join('')}</ul>
         <label class="chave" hidden><span>Lançar comida e bebida separadas</span><input type="checkbox" id="sep-nota" checked></label>
@@ -1160,7 +1172,11 @@ function formDespesa(x = null) {
           resumoNota();
         }));
       });
-      boxItens.querySelectorAll('input[data-q]').forEach((q) => q.addEventListener('input', () => { nota.itens[+q.dataset.q].quantidade = Math.max(1, Math.round(R.num(q.value) || 1)); resumoNota(); }));
+      boxItens.querySelectorAll('input[data-q]').forEach((q) => q.addEventListener('input', () => { const i = nota.itens[+q.dataset.q]; i.quantidade = R.qtdItem(q.value, i.unidade); resumoNota(); }));
+      boxItens.querySelectorAll('select[data-u]').forEach((s) => s.addEventListener('change', () => {
+        const i = nota.itens[+s.dataset.u], q = boxItens.querySelector(`input[data-q="${s.dataset.u}"]`);
+        i.unidade = s.value; trocaUnidade(q, s.value); i.quantidade = R.qtdItem(q.value, s.value); resumoNota();
+      }));
       boxItens.querySelectorAll('select[data-k]').forEach((sel) => sel.addEventListener('change', () => { nota.itens[+sel.dataset.k].tipo = sel.value || null; resumoNota(); }));
       resumoNota();
     };
@@ -1173,7 +1189,7 @@ function formDespesa(x = null) {
         if (l.hora && /^\d{2}:\d{2}/.test(l.hora)) f.hora.value = l.hora.slice(0, 5);
         if (l.valor != null) f.valor.value = R.dec(l.valor, 2);
         if (l.estabelecimento) { f.local.value = l.estabelecimento; f.local.closest('details').open = true; }
-        const itens = (l.itens || []).filter((i) => i.categoria !== 'Outro').map((i) => ({ ...i, duvida: !i.categoria }));
+        const itens = (l.itens || []).filter((i) => i.categoria !== 'Outro').map((i) => ({ ...i, unidade: R.unidadeItem(i.unidade), duvida: !i.categoria }));
         if (!itens.length) { dicaN.textContent = 'Não achei os itens na nota. Preencha à mão.' + (l.observacao ? ' ' + l.observacao : ''); return; }
         nota = { itens, valor: l.valor }; $("#itens-alim", d).hidden = true;
         const nd = itens.filter((i) => i.duvida).length;

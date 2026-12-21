@@ -63,3 +63,15 @@ assert.equal(R.kmRodados('155790', '155748'), null);
 assert.equal(R.kmRodados('', '155748'), null);
 assert.equal(R.resumoMes('2026-12', { corridas: [{ data: '2026-12-21', valor: 80, pedagio: 14.2 }], despesas: [{ data: '2026-12-20', valor: 10 }] }).despesas, 24.2);
 console.log('ok corrida particular');
+
+const doces = [{ categoria: 'Comida', tipo: 'Doce', quantidade: 2, unidade: 'un', valor: 10 }, { categoria: 'Comida', tipo: 'Doce', quantidade: 0.206, unidade: 'kg', valor: 12 },
+  { categoria: 'Comida', tipo: 'Salgado', quantidade: 2, valor: 8 }, { categoria: 'Bebida', tipo: 'Suco', quantidade: 1, unidade: 'un', valor: 5 }];
+assert.deepEqual(R.agrupaAlimentos(doces, 35), { Comida: { valor: 30, tipos: ['2× Doce', '0,206 kg Doce', '2× Salgado'], qtd: R.agrupaAlimentos(doces, 35).Comida.qtd }, Bebida: { valor: 5, tipos: ['Suco'], qtd: R.agrupaAlimentos(doces, 35).Bebida.qtd } });
+assert.equal(R.qtdItem('0.206', 'kg'), 0.206);
+assert.equal(R.qtdItem('0,206', 'kg'), 0.206);
+assert.equal(R.qtdItem('', 'kg'), null);
+assert.equal(R.qtdItem('', 'un'), 1);
+assert.deepEqual(R.leItens('2× Doce, 0,206 kg Doce (Carolina), Suco, 0,5 L Suco').map(({ q, un, tipo }) => [q, un, tipo]),
+  [[2, 'un', 'Doce'], [0.206, 'kg', 'Doce (Carolina)'], [1, 'un', 'Suco'], [0.5, 'L', 'Suco']]);
+assert.equal(R.leItens('2× Doce, 0,206 kg Doce (Carolina)').map((i) => R.textoItem(i.q, i.un, i.tipo)).join(', '), '2× Doce, 0,206 kg Doce (Carolina)');
+console.log('ok unidade da alimentação');
