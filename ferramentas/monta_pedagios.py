@@ -37,7 +37,7 @@ TARIFAS = [
     (r'.', r'Rodo[Aa]nel O|RodoAnel', 3.65), (r'^Itaquaquecetuba - [12]', 'Ecopistas', 6.1), (r'^Guararema|^São José dos Campos', 'Ecopistas', 5.7), (r'^Caçapava', '', 5.8),
     (r'^São Vicente', '', 11.4), (r'^Santos sentido', '', 19.2), (r'^Paraibuna', '', 13.0), (r'^Jambeiro', '', 6.1), (r'^Caraguatatuba', '', 5.9),
     # Dutra, 01/09/2026
-    (r'^Guararema|^Arujá - \d', 'RioSP', 4.6), (r'^Mairiporã', '', 3.2), (r'^Jacareí', '', 8.2), (r'^Moreira César', '', 17.1),
+    (r'^Guararema|^Arujá', 'RioSP', 4.6), (r'^Mairiporã', '', 3.2), (r'^Jacareí', '', 8.2), (r'^Moreira César', '', 17.1),
 ]
 # Anchieta-Imigrantes: desde 01/12/2026 cobra nos dois sentidos, em pórticos (metade em cada um).
 FORA = r'^Piratininga$|^Riacho Grande|^Balsa|Ambiental'
@@ -79,7 +79,11 @@ for p in pontos:
         nome, est = 'Dutra, pista expressa', 1
     # No mapa, "direction" é para onde a cabine olha: o carro passa no sentido contrário.
     rumos = sorted({(int(float(d)) + 180) % 360 for d in p['dir'].split(';')})
-    saida.append([p['lat'], p['lng'], rumos, v, nome, est])
+    # Nas praças de rodovia há pistas automáticas ao lado das cabines, sem ponto no mapa: aceita a rota até 40 m.
+    # Em alças e pistas paralelas (Rodoanel, bloqueios, Osasco e Barueri) só vale passar em cima do ponto.
+    alca = p['g'] or re.search(r"Rodo[Aa]nel|SPMar|Ecovias$", p['op']) or nome in ('Osasco', 'Barueri', 'Pedágio')
+    folga = 70 if nome == 'Itapevi' else 0 if alca else 40
+    saida.append([p['lat'], p['lng'], rumos, v, nome, est] + ([folga] if folga else []))
 saida += EXTRA
 linhas = ',\n'.join(json.dumps(x, ensure_ascii=False, separators=(',', ':')) for x in sorted(saida, key=lambda x: (x[4], x[0])))
 open('js/pedagios.js', 'w').write(f'''// Gerado por ferramentas/monta_pedagios.py. Não edite à mão.
