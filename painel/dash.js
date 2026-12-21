@@ -118,7 +118,7 @@
     const ini = hm(c.inicio);
     return {
       id: c.id, data: c.data, inicio: ini, fim: hm(c.fim) || (ini && c.minutos != null ? somaMin(ini, c.minutos) : ini),
-      minutos: c.minutos ?? null, km_inicio: c.km_inicio != null ? +c.km_inicio : null, km_fim: c.km_fim != null ? +c.km_fim : null, pedagio: +c.pedagio || 0,
+      minutos: c.minutos ?? null, km_inicio: c.km_inicio != null ? +c.km_inicio : null, km_fim: c.km_fim != null ? +c.km_fim : null, pedagio: +c.pedagio || 0, origem: c.origem || null, destino: c.destino || null,
       km: c.km != null ? +c.km : null, valor: +c.valor || 0, gorjeta: +c.gorjeta || 0, pago_usuario: c.pago_usuario != null ? +c.pago_usuario : null,
       pagamento: c.pagamento || null, app: c.app === 'Lalamove' ? 'LalaMove' : c.app, tipo: c.tipo || null, cliente: c.cliente || null,
       carro: nomeCarro(c.veiculo_id), motorista: c.motorista || quem(c.criado_por), obs: c.obs || null,
@@ -142,7 +142,9 @@
       // Colunas do banco/008: só vão quando o banco já as tem ou quando foram preenchidas.
       const novas = { km_inicio: nOuNull(r.km_inicio), km_fim: nOuNull(r.km_fim), pedagio: nOuNull(r.pedagio) || 0 };
       const manda = bruto.corridas.some((c) => 'pedagio' in c) || Object.values(novas).some(Boolean);
-      return { ...(manda ? novas : {}), veiculo_id: idCarro(r.carro), app: r.app === 'LalaMove' ? 'Lalamove' : (r.app || 'Particular'), tipo: r.tipo || null, data: r.data,
+      const lugares = { origem: r.origem || null, destino: r.destino || null };  // banco/009
+      const mandaL = bruto.corridas.some((c) => 'origem' in c) || r.origem || r.destino;
+      return { ...(manda ? novas : {}), ...(mandaL ? lugares : {}), veiculo_id: idCarro(r.carro), app: r.app === 'LalaMove' ? 'Lalamove' : (r.app || 'Particular'), tipo: r.tipo || null, data: r.data,
         inicio: r.inicio, fim: r.fim || null, minutos: min, km: nOuNull(r.km), valor: nOuNull(r.valor) || 0, pago_usuario: nOuNull(r.pago_usuario),
         gorjeta: nOuNull(r.gorjeta) || 0, pagamento: r.pagamento || null, cliente: r.cliente || null, motorista: r.motorista || null, obs: r.obs || null };
     }],
