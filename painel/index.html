@@ -133,6 +133,17 @@
 .pm .faixas .full{grid-column:1/-1}
 .pm .faixas .h3.full{margin:0}
 .pm .fr-form{margin-top:var(--cds-gap-md)}
+.pm .paradas-l{display:grid;gap:8px}
+.pm .parada{display:grid;grid-template-columns:1fr;gap:4px;align-items:end}
+.pm .paradas.varias .parada{grid-template-columns:36px 1fr 36px}
+.pm .paradas:not(.varias) :is(.parada-m,.parada-x){display:none}
+.pm .parada-c select,#cp-achou{margin-top:4px}
+.pm .parada-c{display:flex;flex-direction:column;gap:2px;min-width:0}
+.pm .parada-r{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted)}
+.pm .parada-m,.pm .parada-x{height:38px;display:grid;place-items:center;padding:0;border:0;background:none;color:var(--color-fg-muted);cursor:pointer}
+.pm .parada-m{cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none}
+.pm .parada.arrastando{position:relative;z-index:2;opacity:.92}
+.pm .paradas-mais{margin-top:6px;padding:8px 2px;border:0;background:none;color:#00E5FF;font:inherit;font-weight:600;cursor:pointer}
 .pm .div-bar{display:flex;height:16px;border-radius:8px;overflow:hidden;background:rgba(255,255,255,.08)}
 .pm .div-bar span{display:block;min-width:3px}
 .pm .legend{flex-wrap:wrap}
@@ -656,7 +667,7 @@
 <div class="grupo" id="cad-lanc"><div class="grupo-h"><h2 class="grupo-t">Lançamentos</h2><p class="grupo-d">Corridas particulares, abastecimentos, despesas e checklist.</p></div>
 <section class="card" id="particular">
     <h2>Lançar corrida particular</h2>
-    <details class="info"><summary>Como usar</summary><p class="note">Para corridas fora dos apps (particular, LalaMove ou outra). Entram em todo o painel como as demais. Ficam salvas só para você. Os minutos saem do início e do término, e os km saem do hodômetro inicial e final; se preferir, digite os minutos ou os km direto. O pedágio entra nos gastos (se a mesma passagem vier na fatura da NuTag, não conta duas vezes). Use <b>Repetir</b> numa corrida da lista para lançar de novo o mesmo cliente com um clique.</p></details>
+    <details class="info"><summary>Como usar</summary><p class="note">Para corridas fora dos apps (particular, LalaMove ou outra). Entram em todo o painel como as demais. Ficam salvas só para você. Com a origem e os destinos, o painel estima km e minutos; o que você digitar vale sempre. Os minutos saem do início e do término, e os km saem do hodômetro inicial e final; se preferir, digite os minutos ou os km direto. O pedágio entra nos gastos (se a mesma passagem vier na fatura da NuTag, não conta duas vezes). Use <b>Repetir</b> numa corrida da lista para lançar de novo o mesmo cliente com um clique.</p></details>
     <form class="faixas fr-form" id="cp-form">
       <input type="hidden" name="id" id="cp-id">
       <label for="cp-data">Data<input id="cp-data" name="data" type="date" required></label>
@@ -671,8 +682,9 @@
       <label for="cp-ped">Pedágio (gasto, R$)<input id="cp-ped" name="pedagio" type="number" min="0" step="0.01"></label>
       <label for="cp-pag">Pagamento<select id="cp-pag" name="pagamento"><option>Pix</option><option>Dinheiro</option><option>Cartão</option><option>Fiado</option></select></label>
       <label for="cp-app">Tipo<select id="cp-app" name="app"><option>Particular</option><option>LalaMove</option><option>99</option><option>Outro</option></select></label>
-      <label for="cp-ori">Origem<input id="cp-ori" name="origem" maxlength="120" list="cp-lugares" placeholder="de onde saiu"></label>
-      <label for="cp-des">Destino<input id="cp-des" name="destino" maxlength="120" list="cp-lugares" placeholder="para onde foi"></label>
+      <label for="cp-ori" class="full">Origem<input id="cp-ori" name="origem" maxlength="120" list="cp-lugares" placeholder="rua e número, cidade ou lugar"><select id="cp-achou" hidden></select></label>
+      <div class="full" id="cp-paradas"></div>
+      <p class="note full" id="cp-rota" aria-live="polite" hidden></p>
       <datalist id="cp-lugares" data-draw="cp-lugares" data-source="corridas_manuais"></datalist>
       <label for="cp-cli">Cliente<input id="cp-cli" name="cliente" maxlength="80" list="cp-clientes"></label>
       <datalist id="cp-clientes" data-draw="cp-clientes" data-source="corridas_manuais"></datalist>
@@ -1355,26 +1367,46 @@
   const opts=(name,src)=>dash.draw(name,(sel)=>{const d=dash.data(src);const cur=sel.value;const vals=d.status==='ok'?d.data.filter(v=>v.ativo!=='nao').map(v=>v.nome):[];sel.replaceChildren(...vals.map(v=>new Option(v,v)));if(cur&&vals.includes(cur))sel.value=cur;});
   opts('cp-veic','veiculos');opts('cp-mot','motoristas');
   dash.draw('cp-clientes',(dl)=>{const d=dash.data('corridas_manuais');dl.replaceChildren(...(d.status==='ok'?[...new Set(d.data.map(r=>r.cliente).filter(Boolean))].sort():[]).map(c=>{const o=document.createElement('option');o.value=c;return o;}));});
-  dash.draw('cp-lugares',(dl)=>{const d=dash.data('corridas_manuais');dl.replaceChildren(...(d.status==='ok'?[...new Set(d.data.flatMap(r=>[r.origem,r.destino]).filter(Boolean))].sort():[]).map(c=>{const o=document.createElement('option');o.value=c;return o;}));});
+  dash.draw('cp-lugares',(dl)=>{const d=dash.data('corridas_manuais');dl.replaceChildren(...(d.status==='ok'?[...new Set(d.data.flatMap(r=>[r.origem,...(r.paradas||[]),r.destino]).filter(Boolean))].sort():[]).map(c=>{const o=document.createElement('option');o.value=c;return o;}));});
   dash.draw('t-cpart',(tb)=>{const d=dash.data('corridas_manuais');tb.replaceChildren();if(d.status==='loading')return;if(d.status!=='ok'){const td=tb.insertRow().insertCell();td.colSpan=11;td.className='fail';td.textContent='Esta tabela não carregou.';return;}
     const rs=d.data.slice().sort((a,b)=>(b.data+b.inicio)<(a.data+a.inicio)?-1:1);if(!rs.length){const td=tb.insertRow().insertCell();td.colSpan=11;td.className='note';td.textContent='Nenhuma corrida lançada ainda.';return;}
     rs.forEach(r=>{const tr=tb.insertRow();let dur=minDe(r.fim)-minDe(r.inicio);if(dur<0)dur+=1440;
-      [[dt(r.data)],[r.inicio],[r.app||'Particular'],[r.cliente||'—'],[[r.origem,r.destino].filter(Boolean).join(' → ')||'—'],[num(+r.km,1),'num'],[num(dur),'num'],[brl((+r.valor||0)+(+r.gorjeta||0)),'num'],[+r.pedagio?brl(+r.pedagio):'—','num'],[r.pagamento||'—']].forEach(([t,c])=>{const td=tr.insertCell();if(c)td.className=c;td.textContent=t;});
+      [[dt(r.data)],[r.inicio],[r.app||'Particular'],[r.cliente||'—'],[[r.origem,...(r.paradas||[]),r.destino].filter(Boolean).join(' → ')||'—'],[num(+r.km,1),'num'],[num(dur),'num'],[brl((+r.valor||0)+(+r.gorjeta||0)),'num'],[+r.pedagio?brl(+r.pedagio):'—','num'],[r.pagamento||'—']].forEach(([t,c])=>{const td=tr.insertCell();if(c)td.className=c;td.textContent=t;});
       const td=tr.insertCell();[['Repetir','rep'],['Editar','ed'],['Apagar','del']].forEach(([l,a])=>{const b=document.createElement('button');b.type='button';b.className='mini'+(a==='del'?'':' mini-n');b.textContent=l;b.dataset.acao=a;b.dataset.id=r.id;td.append(b,' ');});});});
   const form=document.getElementById('cp-form');if(!form)return;
   const hoje=()=>{const d=new Date();return new Date(d.getTime()-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);};
-  const limpar=()=>{form.reset();form.querySelector('#cp-id').value='';form.querySelector('#cp-data').value=hoje();form.querySelector('#cp-salvar').textContent='Salvar corrida';};
-  limpar();
+  const el=k=>form.querySelector('#cp-'+k);
+  let par=null;const carregaPar=Promise.all(['paradas','rota','calculo'].map(m=>import(`../js/${m}.js`))).then(([m,ro,ca])=>{par={...m,...m.criaParadas(form.querySelector('#cp-paradas'),{lista:'cp-lugares',dica:'rua e número, cidade ou lugar',achados:true,aoMudar:(t,l)=>mudouLugar(t,l)}),rota:ro.criaRota(window.painelSb),ca};}).catch(e=>console.error(e));
+  // Estimativa pela rota: só preenche o que estiver vazio ou já for estimado (data-auto).
+  let vezRota=0;const orig={campo:form.querySelector('#cp-ori'),achado:form.querySelector('#cp-achou'),rotulo:'Origem',ponto:null};
+  const dicaRota=t=>{const p=form.querySelector('#cp-rota');p.textContent=t;p.hidden=!t;};
+  const livre=k=>!el(k).value||el(k).dataset.auto==='1';const auto=(k,v)=>{el(k).value=v;el(k).dataset.auto=v===''?'':'1';};
+  const semRota=()=>{vezRota++;dicaRota('');['km','min','fim'].forEach(k=>{if(el(k).dataset.auto==='1')auto(k,'');});if(el('min').value&&!el('fim').value)tempo('min');};
+  const zeraLugares=()=>{semRota();orig.ponto=null;orig.achado.hidden=true;};
+  async function estima(){const vez=++vezRota;if(!par)return;const ls=[orig,...par.linhas()];if(ls.some(l=>!l.campo.value.trim()))return;dicaRota('Estimando km e tempo…');
+    try{const ps=[];for(const l of ls){ps.push(await par.rota.acharLugar(l,estima));if(vez!==vezRota)return;}
+      const dia=el('data').value||hoje(),hora=el('ini').value||'12:00';const r=await par.rota.buscarTrechos(ps,new Date(`${dia}T${hora}`),()=>vez===vezRota);if(!r)return;
+      const cs=dash.data('corridas');const km=+r.ida.km.toFixed(1),min=Math.round(r.ida.minutos*(r.ida.previsto?1:par.ca.fatorDaHora(cs.status==='ok'?par.ca.fatoresTransito(cs.data):null,dia,hora,km)));
+      if(livre('km')&&!(el('kmi').value&&el('kmf').value))auto('km',km);
+      if(livre('min')&&livre('fim')){auto('min',min);if(el('ini').value)auto('fim',hhmm(minDe(el('ini').value)+min));}
+      dicaRota(`Estimativa da rota: ${num(km,1)} km em ${min} min. Confira os endereços; km e tempo podem ser alterados.`);
+    }catch(e){if(vez===vezRota)dicaRota(e.message);}}
+  function mudouLugar(tipo,l){if(tipo==='pronto')return estima();if(tipo==='texto'){l.ponto=null;l.achado.hidden=true;}semRota();if(tipo==='lista')estima();}
+  orig.campo.addEventListener('input',()=>mudouLugar('texto',orig));orig.campo.addEventListener('change',()=>setTimeout(estima,300));
+  const limpar=()=>{zeraLugares();form.reset();if(par)par.define([]);form.querySelector('#cp-id').value='';form.querySelector('#cp-data').value=hoje();form.querySelector('#cp-salvar').textContent='Salvar corrida';};
   // Término e minutos se completam; km sai do hodômetro. Digitar minutos ou km direto também vale.
-  const el=k=>form.querySelector('#cp-'+k);const hhmm=m=>{m=((m%1440)+1440)%1440;return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');};
+  const hhmm=m=>{m=((m%1440)+1440)%1440;return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');};
   function tempo(origem){const i=el('ini').value,f=el('fim').value,m=el('min').value;
     if(origem==='min'){if(m!==''&&i)el('fim').value=hhmm(minDe(i)+Math.round(+m));return;}
     if(i&&f)el('min').value=(minDe(f)-minDe(i)+1440)%1440;else if(origem==='ini'&&i&&m!=='')el('fim').value=hhmm(minDe(i)+Math.round(+m));}
+  ['fim','min','km'].forEach(k=>el(k).addEventListener('input',()=>{el(k).dataset.auto='';}));
+  el('ini').addEventListener('input',()=>{if(el('fim').dataset.auto==='1')el('fim').value='';});
   ['ini','fim','min'].forEach(k=>el(k).addEventListener('input',()=>tempo(k)));
-  const kmHod=()=>{const a=el('kmi').value,b=el('kmf').value;el('kmf').setCustomValidity(a!==''&&b!==''&&+b<+a?'O km final está menor que o inicial.':'');if(a!==''&&b!==''&&+b>=+a)el('km').value=+(b-a).toFixed(1);};
+  limpar();
+  const kmHod=()=>{const a=el('kmi').value,b=el('kmf').value;el('kmf').setCustomValidity(a!==''&&b!==''&&+b<+a?'O km final está menor que o inicial.':'');if(a!==''&&b!==''&&+b>=+a){el('km').value=+(b-a).toFixed(1);el('km').dataset.auto='';}};
   ['kmi','kmf'].forEach(k=>el(k).addEventListener('input',kmHod));
   el('ini').addEventListener('input',()=>el('fim').setCustomValidity(''));['fim','min'].forEach(k=>el(k).addEventListener('input',()=>el('fim').setCustomValidity('')));
-  const preenche=(r,edit)=>{['data','inicio','fim','km_inicio','km_fim','km','valor','gorjeta','pedagio','pagamento','app','cliente','origem','destino','carro','motorista','obs'].forEach(k=>{const e=form.querySelector(`[name=${k}]`);if(e)e.value=r[k]!=null&&!(k==='pedagio'&&!+r[k])?r[k]:e.tagName==='SELECT'?e.value:'';});
+  const preenche=(r,edit)=>{zeraLugares();if(par)par.define(par.destinosDe(r));else carregaPar.then(()=>par&&par.define(par.destinosDe(r)));['data','inicio','fim','km_inicio','km_fim','km','valor','gorjeta','pedagio','pagamento','app','cliente','origem','carro','motorista','obs'].forEach(k=>{const e=form.querySelector(`[name=${k}]`);if(e)e.value=r[k]!=null&&!(k==='pedagio'&&!+r[k])?r[k]:e.tagName==='SELECT'?e.value:'';});
     form.querySelector('#cp-id').value=edit?r.id:'';if(!edit){form.querySelector('#cp-data').value=hoje();['ini','fim','min','kmi','kmf'].forEach(k=>{form.querySelector('#cp-'+k).value='';});}
     else tempo('');
     form.querySelector('#cp-salvar').textContent=edit?'Salvar alteração':'Salvar corrida';form.scrollIntoView({behavior:'smooth',block:'center'});form.querySelector(edit?'#cp-valor':'#cp-ini').focus();};
@@ -1383,7 +1415,8 @@
   form.querySelector('#cp-novo').addEventListener('click',limpar);
   form.addEventListener('submit',async ev=>{ev.preventDefault();const g=n=>{const e=form.querySelector(`[name=${n}]`);return e?e.value.trim():'';};const row={};
     if(!g('fim')){el('fim').setCustomValidity('Informe o término ou os minutos.');el('fim').reportValidity();return;}
-    ['data','inicio','fim','pagamento','app','cliente','origem','destino','carro','motorista','obs'].forEach(k=>{const v=g(k);if(v)row[k]=v;});['km','km_inicio','km_fim','valor','gorjeta','pedagio'].forEach(k=>{const v=Number(g(k));if(isFinite(v)&&v>0)row[k]=v;});
+    ['data','inicio','fim','pagamento','app','cliente','origem','carro','motorista','obs'].forEach(k=>{const v=g(k);if(v)row[k]=v;});['km','km_inicio','km_fim','valor','gorjeta','pedagio'].forEach(k=>{const v=Number(g(k));if(isFinite(v)&&v>0)row[k]=v;});
+    if(!par){document.querySelectorAll('#particular .fr-aviso').forEach(p=>{p.hidden=false;});return;}Object.assign(row,par.paraBanco(par.valores()));
     const id=g('id')||(row.data.replace(/-/g,'')+'_'+row.inicio.replace(':','')+'_'+Math.random().toString(36).slice(2,6));if(await grava(id,row,form))limpar();});
   document.querySelectorAll('#particular').forEach(sec=>sec.addEventListener('click',ev=>{const b=ev.target.closest('button.mini');if(!b)return;const d=dash.data('corridas_manuais');const r=d.status==='ok'&&d.data.find(x=>x.id===b.dataset.id);if(!r)return;
     if(b.dataset.acao==='rep')return preenche(r,false);if(b.dataset.acao==='ed')return preenche(r,true);
