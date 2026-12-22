@@ -1,4 +1,6 @@
 // Camada de dados: Supabase (padrão) ou "modo local" quando config.js está vazio.
+import { comPrazo, criaRota } from './rota.js';
+export { comPrazo };
 const cfg = window.CONFIG_SITE || {};
 export const modoLocal = !cfg.supabaseUrl || !cfg.supabaseAnonKey;
 
@@ -20,10 +22,6 @@ function lerLocal() {
 }
 function gravarLocal(d) { try { localStorage.setItem(CHAVE, JSON.stringify(d)); } catch { /* sem espaço */ } }
 
-export function comPrazo(p, ms = 15000, msg = 'O servidor demorou para responder. Verifique a internet e tente de novo.') {
-  let t; const prazo = new Promise((_, e) => { t = setTimeout(() => e(new Error(msg)), ms); });
-  return Promise.race([p, prazo]).finally(() => clearTimeout(t));
-}
 function traduz(e) {
   const m = String(e?.message || e);
   if (/Invalid login/i.test(m)) return new Error('E-mail ou senha incorretos.');
@@ -202,37 +200,4 @@ export async function salvarDoc(id, dados) {
   const { error } = await comPrazo(sb.from('painel_dados').upsert({ ...linha, atualizado_em: new Date().toISOString() }, { onConflict: 'colecao,id' }));
   if (error) throw traduz(error);
 }
-// Função "rota" (TomTom, trânsito previsto). Devolve null quando não está ativa ou falhou: aí vale o OpenStreetMap.
-let rotaAtiva = !modoLocal;
-async function funcaoRota(corpo) {
-  if (!rotaAtiva) return null;
-  try {
-    const { data, error } = await comPrazo(sb.functions.invoke('rota', { body: corpo }), 12000);
-    if (data?.semChave || error?.context?.status === 404 && !(await error.context.json().catch(() => null))?.erro) { rotaAtiva = false; return null; }
-    return error || data?.erro ? null : data;
-  } catch { return null; }
-}
-export async function buscarLugares(q, perto) {
-  const t = await funcaoRota({ tipo: 'lugares', q, perto });
-  if (t?.lugares?.length) return t.lugares;
-  const d = 0.8, viewbox = perto ? `&viewbox=${perto.lng - d},${perto.lat + d},${perto.lng + d},${perto.lat - d}` : '';
-  let r;
-  try { r = await comPrazo(fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&countrycodes=br&accept-language=pt-BR${viewbox}&q=${encodeURIComponent(q)}`), 9000); }
-  catch { throw new Error('O mapa não respondeu. Tente de novo ou digite km e minutos.'); }
-  if (!r.ok) throw new Error('O mapa não respondeu. Tente de novo ou digite km e minutos.');
-  return (await r.json()).map((x) => ({ nome: x.display_name.replace(/, (Região [^,]+|Brasil|\d{5}-\d{3})(?=,|$)/g, ''), lat: +x.lat, lng: +x.lon }));
-}
-// linha = caminho da rota [[lng, lat], ...], usado para achar os pedágios.
-// { km, minutos, previsto }: previsto = minutos já com o trânsito da hora de saída (TomTom). Senão, é o tempo sem trânsito.
-export async function buscarRota(de, para, saida) {
-  const t = await funcaoRota({ tipo: 'rota', de, para, saida });
-  if (t?.km) return { km: t.km, minutos: t.minutos, livre: t.livre, previsto: true, linha: t.linha || null };
-  for (const base of ['https://router.project-osrm.org', 'https://routing.openstreetmap.de/routed-car']) {
-    try {
-      const r = await comPrazo(fetch(`${base}/route/v1/driving/${de.lng},${de.lat};${para.lng},${para.lat}?overview=full&geometries=geojson`), 15000);
-      const x = r.ok && (await r.json()).routes?.[0];
-      if (x) return { km: x.distance / 1000, minutos: x.duration / 60, livre: x.duration / 60, previsto: false, linha: x.geometry?.coordinates || null };
-    } catch { /* tenta o próximo */ }
-  }
-  throw new Error('Não consegui calcular a rota. Digite km e minutos.');
-}
+export const { buscarLugares, buscarRota, acharLugar, buscarTrechos } = criaRota(modoLocal ? null : sb);

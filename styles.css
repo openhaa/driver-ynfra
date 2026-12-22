@@ -312,7 +312,20 @@ label.btn[aria-disabled=true] { opacity: .5; pointer-events: none; }
 .itens-nota .it-esc { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .itens-nota .it-esc select { flex: 1; min-width: 120px; min-height: 38px; padding: 6px 10px; }
 .itens-nota li.duvida .it-desc b { color: var(--alerta); }
-#bloco-part label:has([name="origem"]), #bloco-part label:has([name="destino"]) { grid-column: 1 / -1; }
+.achou { margin-top: 6px; }
+/* Destinos e paradas (js/paradas.js) */
+.paradas-l { display: grid; gap: 8px; }
+.parada { display: grid; grid-template-columns: 1fr; align-items: end; gap: 4px; }
+.paradas.varias .parada { grid-template-columns: 40px 1fr 40px; }
+.paradas:not(.varias) :is(.parada-m, .parada-x) { display: none; }
+.parada-c { min-width: 0; }
+.parada-r { display: block; font-size: .8rem; color: var(--texto-2); margin-bottom: 4px; }
+.parada-c select { margin-top: 6px; }
+.parada-m, .parada-x { height: 46px; display: grid; place-items: center; padding: 0; border: 0; background: none; color: var(--texto-2); align-self: start; margin-top: 21px; }
+.parada-m { cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none; }
+.parada.arrastando { position: relative; z-index: 2; opacity: .92; }
+.parada.arrastando input { border-color: var(--ciano); }
+.paradas-mais { margin-top: 8px; padding: 10px 2px; border: 0; background: none; color: var(--ciano); font: inherit; font-size: .92rem; font-weight: 600; cursor: pointer; }
 
 /* Tarifômetro (calculadora de corrida particular) */
 .marca-calc { width: 46px; height: 46px; flex: none; display: block; }
