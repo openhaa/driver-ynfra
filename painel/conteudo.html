@@ -373,29 +373,6 @@
       </table>
     </div>
   </section>
-<div class="grid2">
-<section class="card" id="lucro">
-    <h2>Lucro depois do combustível</h2>
-    <p class="note">Só nos dias que têm corridas e diário do carro ao mesmo tempo. Custo = km rodados no dia × custo médio de combustível por km, mais pedágio.</p>
-    <p><span data-draw="l-frase" class="dash-skeleton"></span></p>
-    <section class="tiles">
-      <div class="tile"><div class="k">Recebido nesses dias</div><div class="v"><span data-draw="l-rec" data-source="lucro" data-field="recebido" data-row="0" class="dash-skeleton"></span></div><div class="n"><span data-draw="l-dias" data-source="lucro" data-field="dias" data-row="0"></span> dias</div></div>
-      <div class="tile"><div class="k">Custo estimado</div><div class="v"><span data-draw="l-custo" data-source="lucro" data-field="custo" data-row="0" class="dash-skeleton"></span></div><div class="n">combustível + pedágio</div></div>
-      <div class="tile"><div class="k">Lucro</div><div class="v"><span data-draw="l-lucro" data-source="lucro" data-field="lucro" data-row="0" class="dash-skeleton"></span></div><div class="n"><span data-draw="l-lkm" data-source="lucro" data-field="lucro_km" data-row="0"></span> por km rodado</div></div>
-      <div class="tile"><div class="k">Km com passageiro</div><div class="v"><span data-draw="l-aprov" data-source="lucro" data-field="aproveitamento" data-row="0" class="dash-skeleton"></span></div><div class="n">dos km rodados nesses dias</div></div>
-    </section>
-  </section>
-<section class="card" id="combustivel">
-    <h2>Combustível e custo por km</h2>
-    <details class="info"><summary>Como é calculado</summary><p class="note">Vem da aba Carro da planilha (24/05/2024 a 23/07/2024) e dos abastecimentos do Versa no Drivvo (a partir de 15/05/2026, atualizados toda noite). Respeita os filtros de ano, mês e carro.</p></details>
-    <section class="tiles">
-      <div class="tile"><div class="k">Km rodados</div><div class="v"><span data-draw="c-km" data-source="combustivel" data-field="km_rodado" data-row="0" class="dash-skeleton"></span></div><div class="n"><span data-draw="c-dias" data-source="combustivel" data-field="dias" data-row="0"></span> dias no diário</div></div>
-      <div class="tile"><div class="k">Gasto com combustível</div><div class="v"><span data-draw="c-gasto" data-source="combustivel" data-field="gasto" data-row="0" class="dash-skeleton"></span></div><div class="n"><span data-draw="c-lit" data-source="combustivel" data-field="litros" data-row="0"></span> litros</div></div>
-      <div class="tile"><div class="k">Custo de combustível por km</div><div class="v"><span data-draw="c-ckm" data-source="combustivel" data-field="custo_km" data-row="0" class="dash-skeleton"></span></div><div class="n">preço médio <span data-draw="c-pl" data-source="combustivel" data-field="preco_medio" data-row="0"></span> por litro</div></div>
-      <div class="tile"><div class="k">Pedágios</div><div class="v"><span data-draw="c-ped" data-source="combustivel" data-field="pedagio" data-row="0" class="dash-skeleton"></span></div><div class="n">no mesmo período</div></div>
-    </section>
-  </section>
-</div>
 </div>
 <div class="grupo" id="g-quando"><div class="grupo-h"><h2 class="grupo-t">Quando rodar</h2></div>
 <div class="grid2">
@@ -480,16 +457,6 @@
       </div>
     </section>
 </div>
-<div class="grid2">
-<section class="card" id="formas">
-    <h2>Como você recebeu</h2>
-    <details class="info"><summary>Como é calculado</summary><p class="note">Recebido dentro dos filtros, separado pela forma de pagamento. Pix e dinheiro são pagos pelo passageiro direto a você; "direto pelo app" é o que a plataforma repassa.</p></details>
-    <section class="tiles">
-      <div class="tile"><div class="k">Dinheiro</div><div class="v"><span data-draw="fp-din" data-source="formas" data-field="dinheiro" data-row="0" class="dash-skeleton"></span></div><div class="n"><span data-draw="fp-dinn" data-source="formas" data-field="n_dinheiro" data-row="0"></span> corridas · <span data-draw="fp-dinp" data-source="formas" data-field="pct_dinheiro" data-row="0"></span> do recebido</div></div>
-      <div class="tile"><div class="k">Pix</div><div class="v"><span data-draw="fp-pix" data-source="formas" data-field="pix" data-row="0" class="dash-skeleton"></span></div><div class="n"><span data-draw="fp-pixn" data-source="formas" data-field="n_pix" data-row="0"></span> corridas · <span data-draw="fp-pixp" data-source="formas" data-field="pct_pix" data-row="0"></span> do recebido</div></div>
-      <div class="tile"><div class="k">Direto pelo app</div><div class="v"><span data-draw="fp-app" data-source="formas" data-field="direto" data-row="0" class="dash-skeleton"></span></div><div class="n"><span data-draw="fp-appn" data-source="formas" data-field="n_direto" data-row="0"></span> corridas · <span data-draw="fp-appp" data-source="formas" data-field="pct_direto" data-row="0"></span> do recebido</div></div>
-    </section>
-  </section>
 <section class="card" id="dinamico">
     <h2>Preço dinâmico</h2>
     <section class="tiles">
@@ -500,7 +467,6 @@
     <p class="note" style="margin-top:var(--cds-gap-md)">Quanto o dinâmico rendeu em cada horário de início. O número em cima é quantas corridas tiveram dinâmico.</p>
     <div class="chart" data-draw="g-din" data-source="dinamico_hora"></div>
   </section>
-</div>
 </div>
 <div class="grupo" id="g-det"><div class="grupo-h"><h2 class="grupo-t">Detalhes</h2></div>
 <div class="grid2">
@@ -531,16 +497,9 @@
       <div class="tile"><div class="k">Total</div><div class="v"><span data-draw="g-tot" data-source="destaques" data-field="valor" data-where="id=gorjeta_total" class="dash-skeleton"></span></div><div class="n"><span data-draw="g-totn"></span></div></div>
       <div class="tile"><div class="k">Dia com mais gorjeta</div><div class="v"><span data-draw="g-dia" data-source="destaques" data-field="valor" data-where="id=gorjeta_dia" class="dash-skeleton"></span></div><div class="n"><span data-draw="g-dian"></span></div></div>
     </section>
-    <div class="grid2" style="margin-top:var(--cds-gap-md)">
+    <div style="margin-top:var(--cds-gap-md)">
       <div class="tablewrap"><table data-source="gorjetas_mes" data-row-key="mes"><thead><tr><th data-field="mes">Mês</th><th class="num" data-field="gorjeta">Gorjetas</th><th class="num" data-field="corridas_com_gorjeta">Corridas com gorjeta</th></tr></thead><tbody data-draw="t-gmes"></tbody></table></div>
-      <div class="tablewrap"><table data-source="gorjetas_ano" data-row-key="ano"><thead><tr><th data-field="ano">Ano</th><th class="num" data-field="gorjeta">Gorjetas</th><th class="num" data-field="corridas_com_gorjeta">Corridas com gorjeta</th></tr></thead><tbody data-draw="t-gano"></tbody></table></div>
     </div>
-  </section>
-<section class="card" id="kmvazio">
-    <h2>Km vazio e km com passageiro</h2>
-    <details class="info"><summary>Como é calculado</summary><p class="note">Por dia, nos dias que têm o diário do carro. Km vazio = km rodados no dia menos a soma dos km das corridas. No período do Drivvo, os km entre dois abastecimentos (pelo hodômetro) são divididos entre os dias de trabalho do intervalo, na proporção dos km em corrida de cada dia. Por isso, de maio de 2026 em diante o "sem passageiro" inclui também o uso fora do trabalho; a separação está na guia Carro.</p></details>
-    <div class="legend"><span><i class="lg-pass"></i>Com passageiro</span><span><i style="background:var(--cds-chart-muted)"></i>Sem passageiro (inclui uso pessoal)</span></div>
-    <div class="chart" data-draw="g-vazio" data-source="km_vazio"></div>
   </section>
 <section class="card" id="locais">
     <h2>Top locais</h2>
@@ -928,9 +887,6 @@
     const dg=mx(D,o=>o.gor);if(dg.gor>0)out.push({id:'gorjeta_dia',titulo:'Dia com mais gorjeta',valor:+dg.gor.toFixed(2),unidade:'brl',detalhe:dt(dg.k)});
     return out;}});
   dash.calc('gorjetas_mes',{title:'Gorjetas por mês',description:'Soma da coluna Gorjeta por mês, dentro dos filtros.',inputs:['filtradas'],fn:(rs)=>{const m=new Map();rs.forEach(r=>{const k=r.data.slice(0,7);const o=m.get(k)||{mes:k,gorjeta:0,corridas_com_gorjeta:0};o.gorjeta+=r.gorjeta;if(r.gorjeta>0)o.corridas_com_gorjeta++;m.set(k,o)});return [...m.values()].sort((a,b)=>a.mes<b.mes?-1:1).map(o=>({...o,gorjeta:+o.gorjeta.toFixed(2)}));}});
-  dash.calc('gorjetas_ano',{title:'Gorjetas por ano',description:'Soma da coluna Gorjeta por ano, dentro dos filtros.',inputs:['filtradas'],fn:(rs)=>{const m=new Map();rs.forEach(r=>{const k=r.data.slice(0,4);const o=m.get(k)||{ano:k,gorjeta:0,corridas_com_gorjeta:0};o.gorjeta+=r.gorjeta;if(r.gorjeta>0)o.corridas_com_gorjeta++;m.set(k,o)});return [...m.values()].sort((a,b)=>a.ano<b.ano?-1:1).map(o=>({...o,gorjeta:+o.gorjeta.toFixed(2)}));}});
-  dash.calc('km_vazio',{title:'Km vazio x com passageiro',description:'Por dia do diário do carro: km rodados (diário) menos km com passageiro (soma das corridas do dia).',inputs:['filtradas','diario_filtrado'],fn:(rs,d)=>{const m=new Map();d.forEach(r=>{if(r.km_dia>0)m.set(r.data,(m.get(r.data)||0)+r.km_dia)});
-    return [...m].sort((a,b)=>a[0]<b[0]?-1:1).map(([data,rod])=>{const p=rs.filter(r=>r.data===data).reduce((t,r)=>t+r.km,0);return {data,km_rodado:rod,km_passageiro:+p.toFixed(1),km_vazio:+Math.max(0,rod-p).toFixed(1)};});}});
   dash.calc('meta_mes',{title:'Meta do mês',description:'Recebido no mês atual (todas as corridas, sem filtros) comparado com a meta que você salvou.',inputs:['corridas','meta'],fn:(corridas,meta)=>{
     const now=new Date();const ym=now.toISOString().slice(0,7);const dim=new Date(now.getFullYear(),now.getMonth()+1,0).getDate();const dia=now.getDate();
     const alvo=meta&&meta[0]&&+meta[0].valor||null;const rec=corridas.filter(r=>r.data.slice(0,7)===ym).reduce((t,r)=>t+r.recebido,0);
@@ -982,9 +938,6 @@
     const rec=us.reduce((a,r)=>a+r.recebido,0),n=us.filter(r=>!/cancelad/i.test(r.tipo||'')).length;
     return [{dias:dias.size,corridas:n,recebido:+rec.toFixed(2),online_h:+on.toFixed(1),espera_h:+es.toFixed(1),busca_h:+bu.toFixed(1),corrida_h:+co.toFixed(1),por_hora_online:on?+(rec/on).toFixed(2):null,por_hora_corrida:co?+(rec/co).toFixed(2):null,pct_corrida:on?+(co/on).toFixed(4):null,pct_busca:on?+(bu/on).toFixed(4):null,pct_espera:on?+(es/on).toFixed(4):null,busca_media_min:n?+(bu*60/n).toFixed(1):null,espera_media_min:n?+(es*60/n).toFixed(1):null}];}});
 
-  dash.calc('formas',{title:'Recebido por forma de pagamento',description:'Recebido e número de corridas em dinheiro, Pix e direto pelo app, dentro dos filtros.',inputs:['filtradas'],fn:(rs)=>{const o={dinheiro:0,pix:0,direto:0,n_dinheiro:0,n_pix:0,n_direto:0};
-    rs.forEach(r=>{const k=r.pagamento==='Dinheiro'?'dinheiro':r.pagamento==='Pix'?'pix':'direto';o[k]+=r.recebido;o['n_'+k]++;});const t=o.dinheiro+o.pix+o.direto;
-    return [{...o,dinheiro:+o.dinheiro.toFixed(2),pix:+o.pix.toFixed(2),direto:+o.direto.toFixed(2),pct_dinheiro:t?+(o.dinheiro/t).toFixed(4):null,pct_pix:t?+(o.pix/t).toFixed(4):null,pct_direto:t?+(o.direto/t).toFixed(4):null}];}});
   dash.calc('canceladas',{title:'Corridas canceladas',description:'Corridas com tipo marcado como cancelada dentro dos filtros: soma do recebido (taxa de cancelamento), quantidade, média, maior valor e média por mês (meses com corridas).',inputs:['filtradas'],fn:(rs)=>{const c=rs.filter(r=>/cancelad/i.test(r.tipo||''));const t=c.reduce((a,r)=>a+r.recebido,0),rec=rs.reduce((a,r)=>a+r.recebido,0);const meses=new Set(rs.map(r=>r.data.slice(0,7))).size;
     return [{total:+t.toFixed(2),corridas:c.length,pct_recebido:rec?t/rec:null,pct_corridas:rs.length?c.length/rs.length:null,media:c.length?+(t/c.length).toFixed(2):null,maior:c.length?Math.max(...c.map(r=>r.recebido)):null,por_mes:meses?+(t/meses).toFixed(2):null,n_mes:meses?+(c.length/meses).toFixed(1):null}];}});
   dash.calc('espera',{title:'Taxa de espera',description:'Soma da taxa de espera, corridas que tiveram espera e médias, dentro dos filtros.',inputs:['filtradas'],fn:(rs)=>{const c=rs.filter(r=>r.espera>0);const t=c.reduce((a,r)=>a+r.espera,0),rec=rs.reduce((a,r)=>a+r.recebido,0);const meses=new Set(rs.map(r=>r.data.slice(0,7))).size;
@@ -1012,16 +965,10 @@
   kpi('k-rec','kpis','recebido',brl);kpi('k-corr','kpis','corridas',v=>num(v));kpi('k-rh','kpis','por_hora',brl);kpi('k-h','kpis','horas',v=>num(v,1));
   kpi('k-rkm','kpis','por_km',brl);kpi('k-km','kpis','km',v=>num(v,0));kpi('k-tk','kpis','ticket',brl);kpi('k-dias','kpis','dias',v=>num(v));
   kpi('k-rd','kpis','por_dia',brl);kpi('k-cd','kpis','corridas_dia',v=>num(v,1));kpi('k-tx','kpis','taxa_pct',pct);kpi('k-txv','kpis','taxa_app',brl);
-  kpi('c-km','combustivel','km_rodado',v=>num(v)+' km');kpi('c-dias','combustivel','dias',v=>num(v));kpi('c-gasto','combustivel','gasto',brl);kpi('c-lit','combustivel','litros',v=>num(v,0));
-  kpi('c-ckm','combustivel','custo_km',v=>v==null?'—':'R$ '+num(v,2));kpi('c-pl','combustivel','preco_medio',brl);kpi('c-ped','combustivel','pedagio',brl);
-  kpi('l-rec','lucro','recebido',brl);kpi('l-dias','lucro','dias',v=>num(v));kpi('l-custo','lucro','custo',brl);kpi('l-lucro','lucro','lucro',brl);kpi('l-lkm','lucro','lucro_km',brl);kpi('l-aprov','lucro','aproveitamento',pct);
 
   dash.draw('resumo',(el)=>{const d=dash.data('kpis');if(d.status==='loading')return;el.classList.remove('dash-skeleton');
     if(d.status!=='ok'||!d.data||!d.data[0]||!d.data[0].corridas){el.textContent='Nenhuma corrida dentro desses filtros.';return;}const k=d.data[0];
     el.textContent=`${num(k.corridas)} corridas renderam ${brl(k.recebido)}, uma média de ${brl(k.por_hora)} por hora com passageiro e ${brl(k.por_km)} por km. Os apps ficaram com ${pct(k.taxa_pct)} do que os passageiros pagaram.`;});
-  dash.draw('l-frase',(el)=>{const d=dash.data('lucro');if(d.status==='loading')return;el.classList.remove('dash-skeleton');
-    if(d.status!=='ok'||!d.data||!d.data[0]||!d.data[0].dias){el.textContent='Nenhum dia dentro dos filtros tem corridas e diário do carro ao mesmo tempo.';return;}const l=d.data[0];
-    el.textContent=`Em ${num(l.dias)} dias com os dois registros, sobraram ${brl(l.lucro)} depois do combustível e pedágio. Só ${pct(l.aproveitamento)} dos km rodados foram com passageiro.`;});
 
   function bars(el,d,xKey,yKey,label,topKey,corFn){
     if(d.status==='loading')return;
@@ -1068,21 +1015,6 @@
   document.querySelectorAll('#meta-form').forEach(f=>f.addEventListener('submit',async(ev)=>{ev.preventDefault();const i=f.querySelector('#meta-valor');const val=Number(i&&i.value);let ok=true;
     try{if(!isFinite(val)||val<0)throw 0;const [db,user]=await Promise.all([claude.use('db'),claude.use('user')]);await db.doc(`data/users/${await user.id()}/meta`).set({valor:val});}catch(e){ok=false;}
     document.querySelectorAll('#meta-aviso').forEach(p=>{p.hidden=ok;});}));
-  dash.draw('g-vazio',(el)=>{const d=dash.data('km_vazio');el.replaceChildren();if(d.status==='loading')return;
-    if(d.status!=='ok'){const p=document.createElement('p');p.className='fail';p.textContent='Este gráfico não carregou.';el.append(p);return;}
-    const rows=d.data||[];if(!rows.length){const p=document.createElement('p');p.className='note';p.textContent='Nenhum dia do diário do carro dentro dos filtros.';el.append(p);return;}
-    const W=el.clientWidth||600,H=240,m={t:10,r:8,b:28,l:40};const y=d3.scaleLinear().domain([0,d3.max(rows,r=>r.km_rodado)]).nice().range([H-m.b,m.t]);
-    const x=d3.scaleBand().domain(rows.map(r=>r.data)).range([m.l,W-m.r]).padding(.15);
-    const svg=d3.select(el).append('svg').attr('viewBox',`0 0 ${W} ${H}`).attr('height',H).attr('role','img').attr('aria-label','Km com passageiro e km vazio por dia');
-    svg.append('g').selectAll('line').data(y.ticks(4)).join('line').attr('x1',m.l).attr('x2',W-m.r).attr('y1',t=>y(t)).attr('y2',t=>y(t)).style('stroke','var(--cds-chart-grid)');
-    svg.append('g').selectAll('text').data(y.ticks(4)).join('text').attr('x',m.l-6).attr('y',t=>y(t)+4).attr('text-anchor','end').text(t=>num(t));
-    const tip=d3.select(el).append('div').attr('class','tip').style('display','none');
-    const g=svg.append('g').selectAll('g').data(rows).join('g');
-    g.append('rect').attr('x',r=>x(r.data)).attr('width',x.bandwidth()).attr('y',r=>y(Math.min(r.km_passageiro,r.km_rodado))).attr('height',r=>y(0)-y(Math.min(r.km_passageiro,r.km_rodado))).style('fill','#6f8dff');
-    g.append('rect').attr('x',r=>x(r.data)).attr('width',x.bandwidth()).attr('y',r=>y(r.km_rodado)).attr('height',r=>y(Math.min(r.km_passageiro,r.km_rodado))-y(r.km_rodado)).style('fill','var(--cds-chart-muted)');
-    g.on('pointermove',(ev,r)=>{const [px,py]=d3.pointer(ev,el);tip.style('display',null).style('left',Math.min(px+10,W-200)+'px').style('top',(py-40)+'px').text(`${r.data.split('-').reverse().join('/')}: ${num(r.km_passageiro)} km com passageiro, ${num(r.km_vazio)} km vazio`)}).on('pointerleave',()=>tip.style('display','none'));
-    const step=Math.max(1,Math.ceil(rows.length*44/(W-m.l)));
-    svg.append('g').selectAll('text').data(rows.filter((r,i)=>i%step===0)).join('text').attr('x',r=>x(r.data)+x.bandwidth()/2).attr('y',H-8).attr('text-anchor','middle').text(r=>r.data.slice(8,10)+'/'+r.data.slice(5,7));});
 
 
   kpi('k-rmin','kpis','por_minuto',v=>v==null?'—':brl(v)+'/min');
@@ -1125,9 +1057,6 @@
     try{const [db,user]=await Promise.all([claude.use('db'),claude.use('user')]);await db.doc(`data/users/${await user.id()}/semaforo`).set(row);}catch(e){ok=false;}
     document.querySelectorAll('#sem-aviso').forEach(p=>{p.hidden=ok;});}));
 
-  kpi('fp-din','formas','dinheiro',brl);kpi('fp-pix','formas','pix',brl);kpi('fp-app','formas','direto',brl);
-  kpi('fp-dinn','formas','n_dinheiro',v=>num(v));kpi('fp-pixn','formas','n_pix',v=>num(v));kpi('fp-appn','formas','n_direto',v=>num(v));
-  kpi('fp-dinp','formas','pct_dinheiro',pct);kpi('fp-pixp','formas','pct_pix',pct);kpi('fp-appp','formas','pct_direto',pct);
   kpi('cn-tot','canceladas','total',brl);kpi('cn-pct','canceladas','pct_recebido',pct);kpi('cn-n','canceladas','corridas',v=>num(v));kpi('cn-pc','canceladas','pct_corridas',pct);kpi('cn-med','canceladas','media',brl);kpi('cn-max','canceladas','maior',brl);kpi('cn-mes','canceladas','por_mes',brl);kpi('cn-nmes','canceladas','n_mes',v=>num(v,1));
   kpi('es-tot','espera','total',brl);kpi('es-pct','espera','pct_recebido',pct);kpi('es-n','espera','corridas',v=>num(v));kpi('es-pc','espera','pct_corridas',pct);kpi('es-med','espera','media',brl);kpi('es-max','espera','maior',brl);kpi('es-mes','espera','por_mes',brl);
   const tabela=(name,src,cols)=>dash.draw(name,(tb)=>{const d=dash.data(src);tb.replaceChildren();if(d.status==='loading')return;
@@ -1154,7 +1083,6 @@
     document.querySelectorAll('#gastos-aviso').forEach(p=>{p.hidden=ok;});}));
   const dt=s=>s?s.split('-').reverse().join('/'):'—';
   tabela('t-gmes','gorjetas_mes',[['mes'],['gorjeta',brl,'num'],['corridas_com_gorjeta',v=>num(v),'num']]);
-  tabela('t-gano','gorjetas_ano',[['ano'],['gorjeta',brl,'num'],['corridas_com_gorjeta',v=>num(v),'num']]);
   const loc=(name,tipo)=>dash.draw(name,(tb)=>{const d=dash.data('locais');tb.replaceChildren();if(d.status==='loading')return;if(d.status!=='ok'){const td=tb.insertRow().insertCell();td.colSpan=4;td.className='fail';td.textContent='Esta tabela não carregou.';return;}
     d.data.filter(r=>r.tipo===tipo).sort((a,b)=>b.total-a.total).slice(0,10).forEach(r=>{const tr=tb.insertRow();[['local'],['origem','num'],['destino','num'],['total','num']].forEach(([k,c])=>{const td=tr.insertCell();if(c)td.className=c;td.textContent=typeof r[k]==='number'?num(r[k]):r[k];});});});
   loc('t-cid','cidade');loc('t-bai','bairro');
@@ -1352,7 +1280,7 @@
     if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent='Confirmar';setTimeout(()=>{b.dataset.armed='';b.textContent='Apagar';},4000);return;}
     grava(b.dataset.col,b.dataset.val,null,b);}));
 
-  const CHARTS={resumo:['g-mes','g-sem-mes'],analises:['g-sem','g-hora','g-din','g-vazio'],carro:['g-ab-mes','g-ab-kml','g-ab-preco','g-ab-odo','g-divisao','g-kmuso'],lista:[],cadastros:[]};
+  const CHARTS={resumo:['g-mes','g-sem-mes'],analises:['g-sem','g-hora','g-din'],carro:['g-ab-mes','g-ab-kml','g-ab-preco','g-ab-odo','g-divisao','g-kmuso'],lista:[],cadastros:[]};
   const barra=document.getElementById('barra'),ftg=document.getElementById('ftoggle'),fil=document.getElementById('filtros');
   const abreFiltro=v=>{if(!fil||!ftg)return;fil.hidden=!v;ftg.setAttribute('aria-expanded',String(v));};
   const mostra=(t,save,alvo)=>{document.querySelectorAll('.pm .tab').forEach(s=>{s.hidden=s.id!=='tab-'+t;});document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===t)));
