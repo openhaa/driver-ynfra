@@ -82,7 +82,7 @@ for p in pontos:
     # Nas praças de rodovia há pistas automáticas ao lado das cabines, sem ponto no mapa: aceita a rota até 40 m.
     # Em alças e pistas paralelas (Rodoanel, bloqueios, Osasco e Barueri) só vale passar em cima do ponto.
     alca = p['g'] or re.search(r"Rodo[Aa]nel|SPMar|Ecovias$", p['op']) or nome in ('Osasco', 'Barueri', 'Pedágio')
-    folga = 70 if nome == 'Itapevi' else 0 if alca else 40
+    folga = 70 if nome == 'Itapevi' else 40 if nome == 'Arujá' and 'RioSP' in p['op'] else 0 if alca else 40
     saida.append([p['lat'], p['lng'], rumos, v, nome, est] + ([folga] if folga else []))
 saida += EXTRA
 linhas = ',\n'.join(json.dumps(x, ensure_ascii=False, separators=(',', ':')) for x in sorted(saida, key=lambda x: (x[4], x[0])))
