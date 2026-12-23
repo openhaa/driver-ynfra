@@ -538,8 +538,8 @@
   </section>
 <section class="card" id="kmvazio">
     <h2>Km vazio e km com passageiro</h2>
-    <details class="info"><summary>Como é calculado</summary><p class="note">Por dia, nos dias que têm o diário do carro. Km vazio = km rodados no dia menos a soma dos km das corridas. No período do Drivvo, os km entre dois abastecimentos (pelo hodômetro) são divididos entre os dias de trabalho do intervalo, na proporção dos km em corrida de cada dia.</p></details>
-    <div class="legend"><span><i class="lg-pass"></i>Com passageiro</span><span><i style="background:var(--cds-chart-muted)"></i>Vazio</span></div>
+    <details class="info"><summary>Como é calculado</summary><p class="note">Por dia, nos dias que têm o diário do carro. Km vazio = km rodados no dia menos a soma dos km das corridas. No período do Drivvo, os km entre dois abastecimentos (pelo hodômetro) são divididos entre os dias de trabalho do intervalo, na proporção dos km em corrida de cada dia. Por isso, de maio de 2026 em diante o "sem passageiro" inclui também o uso fora do trabalho; a separação está na guia Carro.</p></details>
+    <div class="legend"><span><i class="lg-pass"></i>Com passageiro</span><span><i style="background:var(--cds-chart-muted)"></i>Sem passageiro (inclui uso pessoal)</span></div>
     <div class="chart" data-draw="g-vazio" data-source="km_vazio"></div>
   </section>
 <section class="card" id="locais">
@@ -575,6 +575,23 @@
     </section>
     <h3 class="h3">Divisão de custos</h3>
     <div class="divisao" data-draw="g-divisao" data-source="custos_resumo"></div>
+  </section>
+<section class="card" id="cr-km">
+    <h2>Km em corridas e fora do trabalho</h2>
+    <details class="info"><summary>Como é calculado</summary><p class="note"><b>Km rodados</b>: diferença do hodômetro entre abastecimentos, jornadas e corridas particulares. <b>Em corridas</b>: km com passageiro de todas as corridas lançadas. <b>Buscando e entre corridas</b>: nas jornadas marcadas no site, é medido (km da jornada menos km das corridas); nos outros dias, é estimado pela proporção entre o tempo buscando passageiro e o tempo em corrida que a Uber registrou<span data-draw="ku-razao" data-source="km_uso"></span>. <b>Fora do trabalho</b>: tudo o que sobra. Entre duas leituras do hodômetro, essa sobra é dividida por igual entre os dias, então por mês é mais confiável do que por semana. Do carro escolhido no filtro (sem filtro, o Versa), com todos os motoristas e apps. Segue os filtros de ano, mês e semana.</p></details>
+    <p><span data-draw="ku-frase" data-source="km_uso" class="dash-skeleton"></span></p>
+    <section class="tiles">
+      <div class="tile"><div class="k">Km rodados</div><div class="v"><span data-draw="ku-total" data-source="km_uso" class="dash-skeleton"></span></div><div class="n">pelo hodômetro</div></div>
+      <div class="tile"><div class="k">Em corridas</div><div class="v"><span data-draw="ku-corrida" data-source="km_uso" class="dash-skeleton"></span></div><div class="n"><span data-draw="ku-pc" data-source="km_uso"></span> do total · com passageiro</div></div>
+      <div class="tile"><div class="k">Buscando e entre corridas</div><div class="v"><span data-draw="ku-desloc" data-source="km_uso" class="dash-skeleton"></span></div><div class="n"><span data-draw="ku-pd" data-source="km_uso"></span> do total · <span data-draw="ku-med" data-source="km_uso"></span></div></div>
+      <div class="tile"><div class="k">Fora do trabalho</div><div class="v"><span data-draw="ku-fora" data-source="km_uso" class="dash-skeleton"></span></div><div class="n"><span data-draw="ku-pf" data-source="km_uso"></span> do total</div></div>
+    </section>
+    <h3 class="h3">Por mês</h3>
+    <div class="legend"><span><i style="background:#8b3dff"></i>Em corridas</span><span><i style="background:#00e5ff"></i>Buscando e entre corridas</span><span><i style="background:#fbbf24"></i>Fora do trabalho</span></div>
+    <div class="chart" data-draw="g-kmuso" data-source="km_uso_mes"></div>
+    <div class="tablewrap"><table data-source="km_uso_mes" data-row-key="mes"><thead><tr><th data-field="mes">Mês</th><th class="num" data-field="total">Rodados</th><th class="num" data-field="corrida">Corridas</th><th class="num" data-field="desloc">Busca</th><th class="num" data-field="fora">Fora</th><th class="num" data-field="pct_fora">% fora</th></tr></thead><tbody data-draw="t-kmuso"></tbody></table></div>
+    <p class="note" style="margin-top:var(--cds-gap-sm)">Corrida que não está lançada aqui conta como fora do trabalho. Entre maio e novembro de 2026 só há uma corrida da 99 lançada: se você rodou mais na 99 nesses meses, o "fora" está maior do que foi de verdade.</p>
+    <p class="note" data-draw="ku-longas" data-source="km_uso"></p>
   </section>
 <section class="card" id="cr-lembretes">
     <h2>Lembretes</h2>
@@ -1236,15 +1253,15 @@
     const bar=document.createElement('div');bar.className='div-bar';const lg=document.createElement('div');lg.className='legend';
     parts.forEach(([n,v,c])=>{const s=document.createElement('span');s.style.flex=v;s.style.background=c;s.title=`${n}: ${brl(v)}`;bar.append(s);const l=document.createElement('span');const i=document.createElement('i');i.style.background=c;l.append(i,`${n} ${brl(v)} (${pct(v/r.custos)})`);lg.append(l);});
     el.append(lg,bar);});
-  function pilhas(el,d,label){if(d.status==='loading')return;el.replaceChildren();if(d.status!=='ok'){vazio(el,'Este gráfico não carregou.','fail');return;}const rows=d.data||[];if(!rows.length){vazio(el,'Sem abastecimentos para mostrar.');return;}
+  function pilhas(el,d,label,o={}){const corP=o.cor||cor,fmtP=o.fmt||brl;if(d.status==='loading')return;el.replaceChildren();if(d.status!=='ok'){vazio(el,'Este gráfico não carregou.','fail');return;}const rows=d.data||[];if(!rows.length){vazio(el,o.vazio||'Sem abastecimentos para mostrar.');return;}
     const keys=[...new Set(rows.flatMap(r=>Object.keys(r).filter(x=>x!=='mes'&&x!=='total')))];const W=el.clientWidth||600,H=240,m={t:22,r:8,b:28,l:8};
     const y=d3.scaleLinear().domain([0,d3.max(rows,r=>r.total)]).nice().range([H-m.b,m.t]);const svg=d3.select(el).append('svg').attr('viewBox',`0 0 ${W} ${H}`).attr('height',H).attr('role','img').attr('aria-label',label);
     const ticks=y.ticks(4);const tg=svg.append('g');const tl=tg.selectAll('text').data(ticks).join('text').attr('x',0).attr('y',t=>y(t)+4).text(t=>num(t));let lw=0;tl.each(function(){lw=Math.max(lw,this.getComputedTextLength())});m.l=lw+8;
     tg.selectAll('line').data(ticks).join('line').attr('x1',m.l).attr('x2',W-m.r).attr('y1',t=>y(t)).attr('y2',t=>y(t)).style('stroke','var(--cds-chart-grid)');
     const mf=s=>{const [a,mm]=s.split('-');return ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'][+mm-1]+'/'+a.slice(2)};
     const x=d3.scaleBand().domain(rows.map(r=>r.mes)).range([m.l,W-m.r]).padding(.2);const tip=d3.select(el).append('div').attr('class','tip').style('display','none');
-    rows.forEach(r=>{let acc=0;keys.forEach(kk=>{const v=r[kk]||0;if(!v)return;svg.append('rect').attr('x',x(r.mes)).attr('width',x.bandwidth()).attr('y',y(acc+v)).attr('height',y(acc)-y(acc+v)).style('fill',cor(kk))
-      .on('pointermove',(ev)=>{const [px,py]=d3.pointer(ev,el);tip.style('display',null).style('left',Math.min(px+10,W-200)+'px').style('top',(py-40)+'px').text(`${mf(r.mes)} · ${kk}: ${brl(v)} (total ${brl(r.total)})`)}).on('pointerleave',()=>tip.style('display','none'));acc+=v;});});
+    rows.forEach(r=>{let acc=0;keys.forEach(kk=>{const v=r[kk]||0;if(!v)return;svg.append('rect').attr('x',x(r.mes)).attr('width',x.bandwidth()).attr('y',y(acc+v)).attr('height',y(acc)-y(acc+v)).style('fill',corP(kk))
+      .on('pointermove',(ev)=>{const [px,py]=d3.pointer(ev,el);tip.style('display',null).style('left',Math.min(px+10,W-200)+'px').style('top',(py-40)+'px').text(`${mf(r.mes)} · ${kk}: ${fmtP(v)} (total ${fmtP(r.total)})`)}).on('pointerleave',()=>tip.style('display','none'));acc+=v;});});
     const xw=48;const step=Math.max(1,Math.ceil(rows.length*xw/(W-m.l)));svg.append('g').selectAll('text').data(rows.filter((r,i)=>i%step===0)).join('text').attr('x',r=>x(r.mes)+x.bandwidth()/2).attr('y',H-8).attr('text-anchor','middle').text(r=>mf(r.mes));}
   function linhas(el,d,yKey,fmt,label,serie){if(d.status==='loading')return;el.replaceChildren();if(d.status!=='ok'){vazio(el,'Este gráfico não carregou.','fail');return;}
     const rows=(d.data||[]).filter(r=>r[yKey]>0).map(r=>({...r,t:new Date(r.data+'T12:00:00')}));if(rows.length<2){vazio(el,'Poucos abastecimentos para desenhar.');return;}
@@ -1272,6 +1289,22 @@
   const rs=v=>v==null?'—':'R$ '+num(v,2);
   tab('t-comb','por_combustivel',[['combustivel'],['n',v=>num(v),'num'],['litros',v=>num(v,1),'num'],['total',brl,'num'],['preco_medio',rs,'num'],['km_l',v=>num(v,2),'num'],['custo_km',rs,'num']]);
   tab('t-postos','postos',[['posto'],['abastecimentos',v=>num(v),'num'],['litros',v=>num(v,1),'num'],['preco_medio',rs,'num'],['vs_media',v=>v==null?'—':(v>0?'+':'')+pct(v),'num'],['total',brl,'num']]);
+  // Km do carro: corridas, deslocamento de trabalho e fora do trabalho (conta em km-uso.js)
+  dash.calc('km_uso_base',{title:'Uso dos km do carro por dia',description:'Km do hodômetro divididos em corridas, deslocamento de trabalho e fora do trabalho.',inputs:['abast_todos','jornadas','corridas','corridas_manuais','tempo_online'],fn:(ab,js,cs,man,on)=>{const carro=dash.params().carro||'Versa';return [{carro,...window.pmKmUso.kmUso({carro,abastecimentos:ab,jornadas:js,corridas:cs,manuais:man,online:on})}];}});
+  const kuFiltra=ds=>{const p=dash.params();return ds.filter(r=>window.pmNaSemana(r.data)&&(!p.ano||r.data.slice(0,4)===String(p.ano))&&(!p.mes||r.data.slice(5,7)===String(p.mes)));};
+  dash.calc('km_uso',{title:'Km em corridas e fora do trabalho',description:'Soma dos dias dentro dos filtros de ano, mês e semana.',inputs:['km_uso_base'],fn:([b])=>{const ds=kuFiltra(b.dias);if(!ds.length)return [{carro:b.carro,n:0,longas:b.longas}];
+    return [{carro:b.carro,n:ds.length,de:ds[0].data,ate:ds[ds.length-1].data,fim:b.fim,razao:b.razao,longas:b.longas,...window.pmKmUso.resume(ds)}];}});
+  dash.calc('km_uso_mes',{title:'Km em corridas e fora do trabalho por mês',description:'O mesmo cálculo, somado por mês.',inputs:['km_uso_base'],fn:([b])=>[...d3.group(kuFiltra(b.dias),r=>r.data.slice(0,7))].sort((x,y)=>x[0]<y[0]?-1:1).map(([mes,g])=>({mes,...window.pmKmUso.resume(g)}))});
+  const kmf=v=>num(v)+' km',mesK=s=>['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'][+s.slice(5,7)-1]+'/'+s.slice(2,4);
+  k('ku-total','km_uso','total',kmf);k('ku-corrida','km_uso','corrida',kmf);k('ku-desloc','km_uso','desloc',kmf);k('ku-fora','km_uso','fora',kmf);k('ku-pc','km_uso','pct_corrida',pct);k('ku-pd','km_uso','pct_desloc',pct);k('ku-pf','km_uso','pct_fora',pct);
+  const kuTxt=(name,f)=>dash.draw(name,(el)=>{const d=dash.data('km_uso');if(d.status==='loading')return;el.classList.remove('dash-skeleton');const r=d.status==='ok'&&d.data[0];el.textContent=r?f(r)||'':'';});
+  kuTxt('ku-razao',r=>r.razao?` (hoje, ${num(r.razao*10,1)} km para cada 10 km com passageiro)`:'');
+  kuTxt('ku-med',r=>!r.desloc?'':!r.estimado?'medido nas jornadas':!r.medido?'estimado':`${pct(r.medido/r.desloc)} medido, resto estimado`);
+  kuTxt('ku-frase',r=>r.n?`De ${dt(r.de)} a ${dt(r.ate)}${r.ate===r.fim?' (última leitura do hodômetro)':''}, o ${r.carro} rodou ${kmf(r.total)}: ${kmf(r.trabalho)} trabalhando (${pct(r.pct_trabalho)}) e ${kmf(r.fora)} fora do trabalho (${pct(r.pct_fora)}).`:`Sem leituras do hodômetro do ${r.carro} nesses filtros. Elas começam em 15/05/2026, no Versa.`);
+  kuTxt('ku-longas',r=>r.longas?`${r.longas===1?'Uma jornada com mais de 14 horas foi ignorada':r.longas+' jornadas com mais de 14 horas foram ignoradas'} aqui, porque parece ter ficado aberta. Ajuste o horário e o km final no site para ela contar.`:'');
+  dash.draw('g-kmuso',(el)=>{const d=dash.data('km_uso_mes');if(d.status==='loading')return;const P=[['corrida','Em corridas','#8b3dff'],['desloc','Buscando e entre corridas','#00e5ff'],['fora','Fora do trabalho','#fbbf24']];
+    pilhas(el,d.status!=='ok'?d:{status:'ok',data:d.data.map(r=>({mes:r.mes,total:r.total,...Object.fromEntries(P.map(([c,n])=>[n,r[c]]))}))},'Km do carro por mês',{cor:n=>P.find(p=>p[1]===n)[2],fmt:kmf,vazio:'Sem leituras do hodômetro nesses filtros.'});});
+  tab('t-kmuso','km_uso_mes',[['mes',mesK],['total',v=>num(v),'num'],['corrida',v=>num(v),'num'],['desloc',v=>num(v),'num'],['fora',v=>num(v),'num'],['pct_fora',pct,'num']]);
   dash.draw('postos-frase',(el)=>{const d=dash.data('postos');if(d.status!=='ok'||!d.data.length){el.textContent='';return;}const ps=d.data.filter(p=>p.abastecimentos>=3&&p.preco_medio>0);if(!ps.length){el.textContent='';return;}
     const b=ps.reduce((a,p)=>p.preco_medio<a.preco_medio?p:a);const L=d.data.reduce((t,p)=>t+p.litros,0),T=d.data.reduce((t,p)=>t+p.total,0);const eco=T-L*b.preco_medio;
     el.textContent=`Entre os postos com 3 ou mais abastecimentos, o mais barato foi ${b.posto} (R$ ${num(b.preco_medio,2)} por litro). Com esse preço em todos os ${num(L,0)} litros, você teria gastado ${brl(eco)} a menos.`;});
@@ -1319,7 +1352,7 @@
     if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent='Confirmar';setTimeout(()=>{b.dataset.armed='';b.textContent='Apagar';},4000);return;}
     grava(b.dataset.col,b.dataset.val,null,b);}));
 
-  const CHARTS={resumo:['g-mes','g-sem-mes'],analises:['g-sem','g-hora','g-din','g-vazio'],carro:['g-ab-mes','g-ab-kml','g-ab-preco','g-ab-odo','g-divisao'],lista:[],cadastros:[]};
+  const CHARTS={resumo:['g-mes','g-sem-mes'],analises:['g-sem','g-hora','g-din','g-vazio'],carro:['g-ab-mes','g-ab-kml','g-ab-preco','g-ab-odo','g-divisao','g-kmuso'],lista:[],cadastros:[]};
   const barra=document.getElementById('barra'),ftg=document.getElementById('ftoggle'),fil=document.getElementById('filtros');
   const abreFiltro=v=>{if(!fil||!ftg)return;fil.hidden=!v;ftg.setAttribute('aria-expanded',String(v));};
   const mostra=(t,save,alvo)=>{document.querySelectorAll('.pm .tab').forEach(s=>{s.hidden=s.id!=='tab-'+t;});document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===t)));
