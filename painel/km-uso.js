@@ -2,7 +2,7 @@
 // Função pura (sem tela nem banco) para poder ser testada: node tests/km-uso.test.mjs
 (function (raiz) {
   'use strict';
-  const JORNADA_MAX_H = 14; // jornada mais longa que isso foi esquecida aberta: os km dela não valem como trabalho
+  const JORNADA_MAX_H = 24; // só acima de um dia inteiro a jornada é tratada como esquecida aberta (André já fez 19 h seguidas)
   const DIA = 864e5;
   const soma = (a, f) => a.reduce((t, x) => t + (+f(x) || 0), 0);
   const maisDias = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * DIA).toISOString().slice(0, 10);

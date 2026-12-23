@@ -1250,7 +1250,7 @@
   kuTxt('ku-razao',r=>r.razao?` (hoje, ${num(r.razao*10,1)} km para cada 10 km com passageiro)`:'');
   kuTxt('ku-med',r=>!r.desloc?'':!r.estimado?'medido nas jornadas':!r.medido?'estimado':`${pct(r.medido/r.desloc)} medido, resto estimado`);
   kuTxt('ku-frase',r=>r.n?`De ${dt(r.de)} a ${dt(r.ate)}${r.ate===r.fim?' (última leitura do hodômetro)':''}, o ${r.carro} rodou ${kmf(r.total)}: ${kmf(r.trabalho)} trabalhando (${pct(r.pct_trabalho)}) e ${kmf(r.fora)} fora do trabalho (${pct(r.pct_fora)}).`:`Sem leituras do hodômetro do ${r.carro} nesses filtros. Elas começam em 15/05/2026, no Versa.`);
-  kuTxt('ku-longas',r=>r.longas?`${r.longas===1?'Uma jornada com mais de 14 horas foi ignorada':r.longas+' jornadas com mais de 14 horas foram ignoradas'} aqui, porque parece ter ficado aberta. Ajuste o horário e o km final no site para ela contar.`:'');
+  kuTxt('ku-longas',r=>r.longas?`${r.longas===1?'Uma jornada com mais de 24 horas foi ignorada':r.longas+' jornadas com mais de 24 horas foram ignoradas'} aqui, porque parece ter ficado aberta. Ajuste o horário e o km final no site para ela contar.`:'');
   dash.draw('g-kmuso',(el)=>{const d=dash.data('km_uso_mes');if(d.status==='loading')return;const P=[['corrida','Em corridas','#8b3dff'],['desloc','Buscando e entre corridas','#00e5ff'],['fora','Fora do trabalho','#fbbf24']];
     pilhas(el,d.status!=='ok'?d:{status:'ok',data:d.data.map(r=>({mes:r.mes,total:r.total,...Object.fromEntries(P.map(([c,n])=>[n,r[c]]))}))},'Km do carro por mês',{cor:n=>P.find(p=>p[1]===n)[2],fmt:kmf,vazio:'Sem leituras do hodômetro nesses filtros.'});});
   tab('t-kmuso','km_uso_mes',[['mes',mesK],['total',v=>num(v),'num'],['corrida',v=>num(v),'num'],['desloc',v=>num(v),'num'],['fora',v=>num(v),'num'],['pct_fora',pct,'num']]);

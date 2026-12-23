@@ -21,10 +21,16 @@ perto(s.total, 50); perto(s.corrida, 25); perto(s.medido, 15); perto(s.estimado,
 console.log('ok jornada');
 
 // Jornada esquecida aberta não vira trabalho, mas o hodômetro dela vale; particular não ganha estimativa
-r = kmUso({ carro: 'Versa', abastecimentos: [ab('2026-06-01', 1000)], jornadas: [jor('2026-06-02', '15:00', '10:00', 1000, 1200, { horas: 19, dataFim: '2026-06-03' })], corridas: [cor('2026-06-02', '15:15', 65, { app: 'Particular' })], online });
+r = kmUso({ carro: 'Versa', abastecimentos: [ab('2026-06-01', 1000)], jornadas: [jor('2026-06-02', '15:00', '17:00', 1000, 1200, { horas: 26, dataFim: '2026-06-03' })], corridas: [cor('2026-06-02', '15:15', 65, { app: 'Particular' })], online });
 s = resume(r.dias);
 assert.equal(r.longas, 1); perto(s.total, 200); perto(s.corrida, 65); perto(s.desloc, 0); perto(s.fora, 135);
 console.log('ok jornada esquecida');
+
+// Jornada longa de verdade (19 h, virando a noite) conta inteira como trabalho
+r = kmUso({ carro: 'Versa', abastecimentos: [ab('2026-06-01', 1000)], jornadas: [jor('2026-06-02', '15:00', '10:00', 1000, 1200, { horas: 19, dataFim: '2026-06-03' })], corridas: [cor('2026-06-02', '15:15', 65, { app: 'Particular' }), cor('2026-06-03', '08:00', 5)], online });
+s = resume(r.dias);
+assert.equal(r.longas, 0); perto(s.total, 200); perto(s.corrida, 70); perto(s.medido, 130); perto(s.fora, 0);
+console.log('ok jornada longa');
 
 // Trecho em que o trabalho passa do hodômetro: o vizinho compensa e o total continua o do hodômetro
 const c3 = [cor('2026-06-02', '08:00', 30, { app: 'Particular' })];
