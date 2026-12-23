@@ -92,6 +92,7 @@
     const ini = local(j.inicio);
     return { id: j.id, data: ini.slice(0, 10), ini, fim: local(j.fim), horas: Math.max(0, fim - t(j.inicio) - pausa) / 36e5,
       km: j.km_inicio != null && j.km_fim != null && j.km_fim >= j.km_inicio ? j.km_fim - j.km_inicio : null,
+      odo_inicio: j.km_inicio ?? null, odo_fim: j.km_fim ?? null,
       carro: nomeCarro(j.veiculo_id), motorista: quem(j.criado_por) };
   });
   fontes.frota_despesas = () => {
