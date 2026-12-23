@@ -21,6 +21,13 @@ async function tomtom(caminho: string, params: Record<string, string>, chave: st
   return await r.json();
 }
 
+// Estado no fim do nome quando não é São Paulo: o site só conhece os pedágios paulistas e avisa.
+const UFS: Record<string, string> = { MG: "Minas Gerais", RJ: "Rio de Janeiro", PR: "Paraná", MS: "Mato Grosso do Sul" };
+const estado = (a: any) => {
+  const e = String(a?.countrySubdivisionName || a?.countrySubdivision || ""), nome = UFS[e] || e;
+  return !nome || nome === "SP" || nome === "São Paulo" ? "" : ", " + nome;
+};
+
 Deno.serve(async (req) => {
   const h = cors(req.headers.get("origin"));
   if (req.method === "OPTIONS") return new Response("ok", { headers: h });
@@ -46,7 +53,7 @@ Deno.serve(async (req) => {
         { countrySet: "BR", language: "pt-BR", limit: "5", ...(perto ? { lat: String(perto.lat), lon: String(perto.lng) } : {}) }, chave);
       return resp({
         lugares: (j.results || []).filter((x: any) => x.position).map((x: any) => ({
-          nome: [x.poi?.name, x.address?.freeformAddress].filter(Boolean).join(" · "), lat: x.position.lat, lng: x.position.lon,
+          nome: [x.poi?.name, x.address?.freeformAddress].filter(Boolean).join(" · ") + estado(x.address), lat: x.position.lat, lng: x.position.lon,
         })),
       });
     }
