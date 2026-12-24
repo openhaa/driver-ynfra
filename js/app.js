@@ -379,7 +379,7 @@ function telaInicio() {
       <button class="atalho c-ciano" data-novo="corrida" data-app="Particular">${I.pessoa}<b>Particular</b><small>horário, km e pedágio</small></button>
       <button class="atalho c-amarelo" data-novo="despesa">${I.chave}<b>Despesa</b><small>óleo, pneu, lavagem…</small></button>
       <button class="atalho largo c-ciano" data-calcular><img class="marca-calc" src="assets/tarifometro.svg" width="46" height="46" alt=""><span><b>Tarifômetro</b><small>quanto cobrar na corrida particular, com trânsito, carro e taxa do cartão</small></span></button>
-      <button class="atalho largo c-azul" data-coletar ${R.coletaAtiva(E.coleta) ? 'disabled' : ''}>${I.coleta}<span><b>Coletar corridas</b><small></small></span></button>
+      <button class="atalho largo c-azul" data-coletar>${I.coleta}<span><b>Coletar corridas</b><small></small></span></button>
     </div>
     <div class="faixa" id="faixa-dinheiro" hidden></div>
     <section class="cartao">
@@ -402,7 +402,7 @@ let tColeta = null;
 // Mexe só no botão: a tela não é refeita enquanto a pessoa usa outro formulário.
 function pintaColeta() {
   const b = $('[data-coletar]', app); if (!b) return;
-  b.disabled = !!coletandoAqui || R.coletaAtiva(E.coleta);
+  b.disabled = !!coletandoAqui || R.coletaAtiva(E.coleta, Date.now(), K.temExtensao());
   // No computador sem a extensão o botão também funciona, mas pelo Claude: avisa para não parecer a mesma coisa.
   const semExt = !b.disabled && K.temPasta() && matchMedia('(pointer: fine)').matches && !K.temExtensao();
   $('small', b).textContent = coletandoAqui || R.textoColeta(E.coleta) + (semExt ? ' · Pelo Claude: a extensão não está neste Chrome.' : '');
@@ -455,7 +455,7 @@ async function coletarAqui() {
   try {
     const pasta = await pastaDosPrints();  // primeiro: a permissão da pasta só pode ser pedida logo depois do toque
     const emCurso = await D.lerColeta();
-    if (R.coletaAtiva(emCurso)) { E.coleta = emCurso; aviso('Já existe uma coleta em andamento.', true); return; }
+    if (R.coletaAtiva(emCurso, Date.now(), true)) { E.coleta = emCurso; aviso('Já existe uma coleta em andamento.', true); return; }
     await D.salvarDoc('coleta', { status: 'coletando', pedido_em, por: 'extensao' });
     const partes = [], erros = [];
     try { partes.push(await coletaUber(diz)); } catch (e) { erros.push(e.message); }

@@ -369,8 +369,9 @@ export const deLocal = (v) => (v ? new Date(v).toISOString() : null);
 // ---------- coleta pedida pelo botão da tela inicial ----------
 // c = { status: 'pedida'|'coletando'|'pronta'|'erro', pedido_em, terminado_em, resumo }
 export const COLETA_ESPERA_MIN = 15;
-export function coletaAtiva(c, agora = Date.now()) {
-  return !!c && ['pedida', 'coletando'].includes(c.status) && agora - Date.parse(c.pedido_em) < COLETA_ESPERA_MIN * 60000;
+// Com a extensão, só espera quem já está coletando: um pedido feito no iPhone que ninguém atendeu não trava o PC.
+export function coletaAtiva(c, agora = Date.now(), comExtensao = false) {
+  return !!c && (comExtensao ? ['coletando'] : ['pedida', 'coletando']).includes(c.status) && agora - Date.parse(c.pedido_em) < COLETA_ESPERA_MIN * 60000;
 }
 export function textoColeta(c, agora = Date.now()) {
   if (!c) return 'Uber e prints da 99 (precisa do PC ligado)';
