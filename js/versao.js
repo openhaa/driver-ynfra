@@ -1,6 +1,6 @@
 // Atualização automática: uma aba ou o app deixado aberto continua com o código antigo até recarregar.
 // Compara a versão desta página com a do sw.js publicado. Mudou o site? Suba os dois números juntos (o teste confere).
-export const VERSAO = 'driver-v32';
+export const VERSAO = 'dryver-v33';
 const GUARDA = 'driver-retoma', JA = 'driver-atualizou';
 
 // { versao, arquivos } quando há versão nova publicada; null se está em dia, sem internet ou se já tentou essa versão.
