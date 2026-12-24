@@ -35,3 +35,10 @@ Para usar o trânsito previsto de verdade (TomTom, grátis até 2.500 buscas de 
 1. Criar a conta em https://developer.tomtom.com e copiar a chave (API key).
 2. Supabase > **Edge Functions > Secrets**: adicionar `TOMTOM_API_KEY` com a chave.
 3. Publicar a função `rota` (`supabase/functions/rota/index.ts`), com "Verify JWT" ligado.
+
+## Botão "Coletar corridas"
+O botão da tela inicial chama a função `coletar`, que acorda o Claude. Ele coleta a Uber no PC (ligado, com o app
+Claude aberto e a Uber logada) e os prints da pasta `Uber\99\prints`, e grava o andamento em `painel_dados` (doc `coleta`).
+1. claude.ai/code/routines > "Coleta diária de corridas Uber" > **Edit** > **Trigger** > **+** > **API** > **Generate token**.
+2. Supabase > **Edge Functions > Secrets**: adicionar `COLETA_TOKEN` com esse token.
+3. Publicar a função `coletar` (`supabase/functions/coletar/index.ts`), com "Verify JWT" ligado.

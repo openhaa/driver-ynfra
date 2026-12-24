@@ -102,6 +102,7 @@ h1 { font-size: 1.4rem; } h2 { font-size: 1.12rem; } h3 { font-size: .95rem; col
   -webkit-tap-highlight-color: transparent; transition: transform .08s;
 }
 .atalho:active { transform: scale(.97); }
+.atalho:disabled { opacity: .75; cursor: default; transform: none; }
 .atalho svg { width: 28px; height: 28px; }
 .atalho b { font-size: 1.02rem; }
 .atalho small { color: var(--texto-3); font-size: .78rem; }

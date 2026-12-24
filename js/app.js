@@ -11,7 +11,7 @@ const $ = (s, el = document) => el.querySelector(s);
 const app = $('#app');
 const dlg = $('#dialogo');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const E = { usuario: null, veiculos: [], abastecimentos: [], despesas: [], corridas: [], postos: [], postosAtivo: false, jornadas: [], jornadasAtivo: false, aba: 'inicio', filtroTipo: 'tudo', filtroMes: R.mesDe(R.hojeLocal()) };
+const E = { usuario: null, veiculos: [], abastecimentos: [], despesas: [], corridas: [], postos: [], postosAtivo: false, jornadas: [], jornadasAtivo: false, coleta: null, aba: 'inicio', filtroTipo: 'tudo', filtroMes: R.mesDe(R.hojeLocal()) };
 
 // ---------- ícones ----------
 const ic = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -30,6 +30,7 @@ const I = {
   sol: ic('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'),
   lua: ic('<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>'),
   raio: ic('<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>'),
+  coleta: ic('<path d="M12 3v11M7.5 9.5 12 14l4.5-4.5"/><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>'),
   play: ic('<path d="M7 4v16l13-8z"/>'),
   pausa: ic('<path d="M8 5v14M16 5v14"/>'),
   parar: ic('<rect x="6" y="6" width="12" height="12" rx="2"/>'),
@@ -376,6 +377,7 @@ function telaInicio() {
       <button class="atalho c-ciano" data-novo="corrida" data-app="Particular">${I.pessoa}<b>Particular</b><small>horário, km e pedágio</small></button>
       <button class="atalho c-amarelo" data-novo="despesa">${I.chave}<b>Despesa</b><small>óleo, pneu, lavagem…</small></button>
       <button class="atalho largo c-ciano" data-calcular><img class="marca-calc" src="assets/tarifometro.svg" width="46" height="46" alt=""><span><b>Tarifômetro</b><small>quanto cobrar na corrida particular, com trânsito, carro e taxa do cartão</small></span></button>
+      <button class="atalho largo c-azul" data-coletar ${R.coletaAtiva(E.coleta) ? 'disabled' : ''}>${I.coleta}<span><b>Coletar corridas</b><small>${esc(R.textoColeta(E.coleta))}</small></span></button>
     </div>
     <section class="cartao">
       <h3>${esc(nomeMes(mes))}</h3>
@@ -387,6 +389,35 @@ function telaInicio() {
       </div>
     </section>
     <section class="cartao"><div class="linha"><h3>Últimos lançamentos</h3><a class="btn pequeno fantasma" href="#historico">Ver tudo</a></div>${listaAgrupada(ultimos)}</section>`);
+  $('[data-coletar]', app).onclick = coletar;
+  acompanhaColeta();
+}
+
+// ---------- coleta da Uber e da 99 ----------
+let tColeta = null;
+// Mexe só no botão: a tela não é refeita enquanto a pessoa usa outro formulário.
+function pintaColeta() {
+  const b = $('[data-coletar]', app); if (!b) return;
+  b.disabled = R.coletaAtiva(E.coleta); $('small', b).textContent = R.textoColeta(E.coleta);
+}
+async function coletar() {
+  const b = $('[data-coletar]', app); b.disabled = true; $('small', b).textContent = 'Enviando o pedido…';
+  try { E.coleta = await D.pedirColeta(); aviso('Coleta pedida'); }
+  catch (e) { aviso(e.message, true); E.coleta = await D.lerColeta().catch(() => E.coleta); }
+  pintaColeta(); acompanhaColeta();
+}
+function acompanhaColeta() {
+  clearTimeout(tColeta);
+  if (!R.coletaAtiva(E.coleta)) return;
+  tColeta = setTimeout(async () => {
+    if (!document.hidden && E.usuario) {
+      const antes = E.coleta?.status;
+      E.coleta = await D.lerColeta().catch(() => E.coleta);
+      if (E.coleta?.status !== antes && E.coleta?.status === 'pronta') aviso('Coleta pronta');
+      if (E.coleta?.status !== antes && E.coleta?.status === 'erro') aviso('A coleta não deu certo', true);
+    }
+    pintaColeta(); acompanhaColeta();
+  }, 10000);
 }
 
 function telaHistorico() {

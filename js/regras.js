@@ -365,3 +365,18 @@ export function duracaoCurta(ms) {
 // ISO -> "AAAA-MM-DDTHH:MM" no horário local (para <input type="datetime-local">) e o contrário.
 export const paraLocal = (iso) => { const d = new Date(iso); return hojeLocal(d) + 'T' + horaLocal(d); };
 export const deLocal = (v) => (v ? new Date(v).toISOString() : null);
+
+// ---------- coleta pedida pelo botão da tela inicial ----------
+// c = { status: 'pedida'|'coletando'|'pronta'|'erro', pedido_em, terminado_em, resumo }
+export const COLETA_ESPERA_MIN = 15;
+export function coletaAtiva(c, agora = Date.now()) {
+  return !!c && ['pedida', 'coletando'].includes(c.status) && agora - Date.parse(c.pedido_em) < COLETA_ESPERA_MIN * 60000;
+}
+export function textoColeta(c, agora = Date.now()) {
+  if (!c) return 'Uber e prints da 99 (precisa do PC ligado)';
+  if (coletaAtiva(c, agora)) return c.status === 'coletando' ? 'Coletando agora…' : 'Pedido enviado, esperando o PC…';
+  if (['pedida', 'coletando'].includes(c.status)) return 'Sem resposta. Confira se o PC está ligado com o app Claude aberto e toque de novo.';
+  const d = new Date(c.terminado_em || c.pedido_em);
+  const quando = d.toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', ' às');
+  return c.status === 'erro' ? `Não deu certo: ${c.resumo || 'erro na coleta.'}` : `${c.resumo || 'Tudo em dia.'} (${quando})`;
+}
