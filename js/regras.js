@@ -376,7 +376,7 @@ export function coletaAtiva(c, agora = Date.now(), comExtensao = false) {
 // Pedido feito em outro aparelho que o Chrome do PC, com a extensão, deve atender.
 export const pedidoAberto = (c, agora = Date.now()) => c?.status === 'pedida' && coletaAtiva(c, agora);
 export function textoColeta(c, agora = Date.now()) {
-  if (!c) return 'Uber e prints da 99 (precisa do PC ligado)';
+  if (!c) return 'corridas da Uber (precisa do PC ligado)';
   if (coletaAtiva(c, agora)) return c.status === 'coletando' ? 'Coletando agora…' : 'Pedido enviado, esperando o PC…';
   if (['pedida', 'coletando'].includes(c.status)) return 'Sem resposta. Confira se o PC está ligado com o dryver aberto no Chrome e toque de novo.';
   const d = new Date(c.terminado_em || c.pedido_em);
