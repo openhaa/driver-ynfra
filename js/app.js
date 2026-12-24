@@ -4,14 +4,16 @@ import { criaMapa, linkGoogle } from './mapa.js';
 import { nomeDoPonto } from './rota.js';
 import { versaoNova, atualiza, retoma } from './versao.js';
 import * as C from './calculo.js';
+import * as K from './coleta.js';
 import { PEDAGIOS, PEDAGIOS_EM } from './pedagios.js';
 import { criaParadas, paraBanco, destinosDe, trajetoDe } from './paradas.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const app = $('#app');
 const dlg = $('#dialogo');
+let coletandoAqui = '';  // texto do andamento enquanto este navegador coleta pela extensão
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const E = { usuario: null, veiculos: [], abastecimentos: [], despesas: [], corridas: [], postos: [], postosAtivo: false, jornadas: [], jornadasAtivo: false, coleta: null, aba: 'inicio', filtroTipo: 'tudo', filtroMes: R.mesDe(R.hojeLocal()) };
+const E = { usuario: null, veiculos: [], abastecimentos: [], despesas: [], corridas: [], postos: [], postosAtivo: false, jornadas: [], jornadasAtivo: false, coleta: null, aConfirmar: [], aba: 'inicio', filtroTipo: 'tudo', filtroMes: R.mesDe(R.hojeLocal()) };
 
 // ---------- ícones ----------
 const ic = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -79,7 +81,7 @@ let tocouFora = false;
 dlg.addEventListener('pointerdown', (e) => { tocouFora = e.target === dlg; });
 dlg.addEventListener('click', (e) => { if (e.target === dlg && tocouFora) fechar(); });
 // Ao voltar para o app e a cada 10 min: atualiza sozinho, mas nunca com um formulário aberto.
-async function confereVersao() { if (document.hidden || $('dialog[open]')) return; const nova = await versaoNova(); if (nova && !$('dialog[open]')) await atualiza(nova); }
+async function confereVersao() { if (document.hidden || coletandoAqui || $('dialog[open]')) return; const nova = await versaoNova(); if (nova && !coletandoAqui && !$('dialog[open]')) await atualiza(nova); }
 setInterval(confereVersao, 10 * 60000);
 document.addEventListener('visibilitychange', confereVersao);
 function confirmar(titulo, texto, rotulo = 'Confirmar') {
@@ -377,8 +379,9 @@ function telaInicio() {
       <button class="atalho c-ciano" data-novo="corrida" data-app="Particular">${I.pessoa}<b>Particular</b><small>horário, km e pedágio</small></button>
       <button class="atalho c-amarelo" data-novo="despesa">${I.chave}<b>Despesa</b><small>óleo, pneu, lavagem…</small></button>
       <button class="atalho largo c-ciano" data-calcular><img class="marca-calc" src="assets/tarifometro.svg" width="46" height="46" alt=""><span><b>Tarifômetro</b><small>quanto cobrar na corrida particular, com trânsito, carro e taxa do cartão</small></span></button>
-      <button class="atalho largo c-azul" data-coletar ${R.coletaAtiva(E.coleta) ? 'disabled' : ''}>${I.coleta}<span><b>Coletar corridas</b><small>${esc(R.textoColeta(E.coleta))}</small></span></button>
+      <button class="atalho largo c-azul" data-coletar ${R.coletaAtiva(E.coleta) ? 'disabled' : ''}>${I.coleta}<span><b>Coletar corridas</b><small></small></span></button>
     </div>
+    <div class="faixa" id="faixa-dinheiro" hidden></div>
     <section class="cartao">
       <h3>${esc(nomeMes(mes))}</h3>
       <div class="grade-2 resumo-4">
@@ -390,6 +393,7 @@ function telaInicio() {
     </section>
     <section class="cartao"><div class="linha"><h3>Últimos lançamentos</h3><a class="btn pequeno fantasma" href="#historico">Ver tudo</a></div>${listaAgrupada(ultimos)}</section>`);
   $('[data-coletar]', app).onclick = coletar;
+  pintaColeta();
   acompanhaColeta();
 }
 
@@ -398,9 +402,17 @@ let tColeta = null;
 // Mexe só no botão: a tela não é refeita enquanto a pessoa usa outro formulário.
 function pintaColeta() {
   const b = $('[data-coletar]', app); if (!b) return;
-  b.disabled = R.coletaAtiva(E.coleta); $('small', b).textContent = R.textoColeta(E.coleta);
+  b.disabled = !!coletandoAqui || R.coletaAtiva(E.coleta);
+  // No computador sem a extensão o botão também funciona, mas pelo Claude: avisa para não parecer a mesma coisa.
+  const semExt = !b.disabled && K.temPasta() && matchMedia('(pointer: fine)').matches && !K.temExtensao();
+  $('small', b).textContent = coletandoAqui || R.textoColeta(E.coleta) + (semExt ? ' · Pelo Claude: a extensão não está neste Chrome.' : '');
+  const fx = $('#faixa-dinheiro', app), n = E.aConfirmar.length;
+  fx.hidden = !n;
+  if (n) { fx.innerHTML = `${n === 1 ? 'Uma corrida em dinheiro espera' : n + ' corridas em dinheiro esperam'} o valor que você recebeu. <a href="#">Conferir</a>`; $('a', fx).onclick = (e) => { e.preventDefault(); confereDinheiro(); }; }
 }
 async function coletar() {
+  if (coletandoAqui) return;
+  if (K.temExtensao()) return coletarAqui();
   const b = $('[data-coletar]', app); b.disabled = true; $('small', b).textContent = 'Enviando o pedido…';
   try { E.coleta = await D.pedirColeta(); aviso('Coleta pedida'); }
   catch (e) { aviso(e.message, true); E.coleta = await D.lerColeta().catch(() => E.coleta); }
@@ -408,7 +420,7 @@ async function coletar() {
 }
 function acompanhaColeta() {
   clearTimeout(tColeta);
-  if (!R.coletaAtiva(E.coleta)) return;
+  if (coletandoAqui || !R.coletaAtiva(E.coleta)) return;
   tColeta = setTimeout(async () => {
     if (!document.hidden && E.usuario) {
       const antes = E.coleta?.status;
@@ -418,6 +430,106 @@ function acompanhaColeta() {
     }
     pintaColeta(); acompanhaColeta();
   }, 10000);
+}
+
+// Pasta dos prints da 99. O Chrome lembra dela, mas pode pedir para confirmar de novo.
+async function pastaDosPrints() {
+  if (!K.temPasta()) return null;
+  const p = await K.pastaSalva();
+  if (p) return (await K.liberaPasta(p).catch(() => false)) ? p : null;
+  return new Promise((ok) => {
+    let r = null;
+    abrir(`<h2>Prints da 99</h2><p>Escolha a pasta onde ficam os prints (<b>Uber › 99 › prints</b>). O dryver só lê as imagens dela, e só pergunta desta vez.</p>
+      <div class="acoes"><button class="btn fantasma" id="x">Agora não</button><button class="btn primario" id="p">Escolher pasta</button></div>`, (d) => {
+      $('#x', d).onclick = fechar;
+      $('#p', d).onclick = async () => { try { r = await K.escolhePasta(); fechar(); } catch (e) { if (e.name !== 'AbortError') aviso('O Chrome não abriu essa pasta: ' + e.message, true); } };
+      d.addEventListener('close', () => ok(r), { once: true });
+    });
+  });
+}
+async function coletarAqui() {
+  const diz = (t) => { coletandoAqui = t; pintaColeta(); };
+  diz('Começando…');
+  const pedido_em = new Date().toISOString();
+  let fim;
+  try {
+    const pasta = await pastaDosPrints();  // primeiro: a permissão da pasta só pode ser pedida logo depois do toque
+    const emCurso = await D.lerColeta();
+    if (R.coletaAtiva(emCurso)) { E.coleta = emCurso; aviso('Já existe uma coleta em andamento.', true); return; }
+    await D.salvarDoc('coleta', { status: 'coletando', pedido_em, por: 'extensao' });
+    const partes = [], erros = [];
+    try { partes.push(await coletaUber(diz)); } catch (e) { erros.push(e.message); }
+    if (pasta) { try { const t = await coletaPrints(pasta, diz); if (t) partes.push(t); } catch (e) { erros.push('Prints da 99: ' + e.message); } }
+    else partes.push('prints da 99 não lidos');
+    fim = { status: erros.length ? 'erro' : 'pronta', resumo: [...partes, ...erros].join(' · ') };
+  } catch (e) { fim = { status: 'erro', resumo: e.message }; }
+  finally {
+    if (fim) { E.coleta = { ...fim, pedido_em, terminado_em: new Date().toISOString(), por: 'extensao' }; await D.salvarDoc('coleta', E.coleta).catch(() => {}); }
+    coletandoAqui = '';
+    await recarregar().catch(() => {});
+    if (E.aba === 'inicio' && !$('dialog[open]')) render(); else pintaColeta();
+    acompanhaColeta();
+  }
+  if (!fim) return;
+  aviso(fim.status === 'erro' ? 'A coleta não foi completa' : 'Coleta pronta', fim.status === 'erro');
+  if (E.aConfirmar.length && !$('dialog[open]')) confereDinheiro();
+}
+async function coletaUber(diz) {
+  diz('Abrindo a Uber…');
+  const linhas = C.lePainel(await D.carregarPainel()).corridas, uber = linhas.filter((l) => String(l.id).startsWith('u_') && l.app === 'Uber');
+  const conhecidas = uber.map((l) => l.id.slice(2)), ultima = uber.reduce((m, l) => (l.data > m ? l.data : m), '');
+  const r = await K.lerUber({ semanas: K.semanas(ultima, R.hojeLocal()), conhecidas }, diz);
+  const novas = K.linhasNovas(r, conhecidas).map((l) => (l.pagamento === 'Dinheiro' ? { ...l, a_confirmar: true } : l));
+  if (novas.length) await D.gravarColetadas(novas);
+  if (r.parou) throw new Error(`Uber: entraram ${novas.length}, mas ela parou de responder. ${K.textoErro(r.parou)}`);
+  const n = novas.length, total = novas.reduce((s, l) => s + l.recebido, 0);
+  return (n ? `Uber: ${n} ${n === 1 ? 'corrida nova' : 'corridas novas'}, ${R.reais(total)}` : 'Uber: nada novo') + (r.faltaram ? ` (faltam ${r.faltaram}, toque de novo mais tarde)` : '');
+}
+async function coletaPrints(pasta, diz) {
+  const doc = (await D.carregarPainel()).filter((x) => x.colecao === 'doc' || x.id.startsWith('corridas_arquivo#'));
+  let lidos = doc.find((x) => x.colecao === 'doc' && x.id === 'coleta_prints')?.dados?.lidos || [];
+  const arquivos = await K.printsNovos(pasta, lidos);
+  if (!arquivos.length) return '99: nenhum print novo';
+  const no99 = new Set(C.lePainel(doc).corridas.filter((l) => l.app === '99').map((l) => l.data + '|' + l.inicio));
+  let novas = 0, vazios = 0;
+  // Prints seguidos podem ser da mesma corrida: vão juntos, até 20 pedaços por leitura.
+  const lotes = [];
+  for (const a of arquivos) {
+    const p = await preparaPrint(a), ult = lotes.at(-1);
+    if (p.length > 20) throw new Error(`${a.name} é comprido demais.`);
+    if (ult && ult.partes.length + p.length <= 20) { ult.nomes.push(a.name); ult.partes.push(...p); } else lotes.push({ nomes: [a.name], partes: p });
+  }
+  for (const [i, l] of lotes.entries()) {
+    diz(`Lendo os prints da 99${lotes.length > 1 ? ` (${i + 1} de ${lotes.length})` : ''}…`);
+    const cs = corridasLidas(await D.lerPrints('99', l.partes, R.hojeLocal()));
+    if (!cs.length) vazios += l.nomes.length;
+    for (const c of cs) {
+      if (jaLancada(c, '99') || no99.has(c.data + '|' + c.inicio)) continue;
+      const salva = await D.salvar('corridas', corridaDoPrint(c, '99', veiculoPadrao()));
+      E.corridas.push({ ...corridaDoPrint(c, '99', veiculoPadrao()), ...salva }); novas++;
+    }
+    lidos = [...lidos, ...l.nomes];
+    await D.salvarDoc('coleta_prints', { lidos });
+  }
+  return `99: ${novas ? novas + (novas === 1 ? ' corrida nova' : ' corridas novas') : 'nada novo'}` + (vazios ? ` (não achei corrida em ${vazios} ${vazios === 1 ? 'print' : 'prints'})` : '');
+}
+// Corridas em dinheiro: o app não sabe quanto o passageiro entregou.
+function confereDinheiro() {
+  const l = E.aConfirmar;
+  abrir(`<form class="pilha" novalidate><h2>Quanto você recebeu?</h2><p class="fraco">O que passar do valor do app entra como gorjeta.</p>
+    ${l.map((c, i) => `<div><b>${esc(dataCurta(c.data))} às ${esc(c.inicio)}</b> · no app ${R.reais(c.dinheiro_app)}<div class="grade-2">
+      ${campo('Recebido', `<input name="v${i}" data-moeda inputmode="numeric" value="${R.dec(c.pago_usuario, 2)}">`)}${campo('Como', `<select name="p${i}">${opcoes(['Dinheiro', 'Pix'], 'Dinheiro')}</select>`)}</div></div>`).join('')}
+    <div class="acoes"><button type="button" class="btn fantasma" id="x">Depois</button><button class="btn primario">Salvar</button></div></form>`, (d) => {
+    $('#x', d).onclick = fechar;
+    $('form', d).onsubmit = async (e) => {
+      e.preventDefault(); const f = e.target, bt = $('button.primario', f);
+      const certas = l.map((c, i) => { const v = R.num(f['v' + i].value); return v == null ? null : { ...K.recebeu(c, v, f['p' + i].value), a_confirmar: false }; });
+      if (certas.includes(null)) return aviso('Informe o valor recebido em todas.', true);
+      bt.disabled = true;
+      try { await D.gravarColetadas(certas); fechar(); await recarregar(); render(); aviso('Valores salvos'); }
+      catch (x) { aviso(x.message, true); bt.disabled = false; }
+    };
+  });
 }
 
 function telaHistorico() {
@@ -580,6 +692,18 @@ async function preparaPrint(arquivo) {
     return partes;
   } finally { URL.revokeObjectURL(url); }
 }
+
+const corridaDoPrint = (c, appNome, veiculo_id) => {
+  const minutos = c.minutos ?? (c.inicio && c.fim ? ((R.num(c.fim.slice(0, 2)) * 60 + R.num(c.fim.slice(3))) - (R.num(c.inicio.slice(0, 2)) * 60 + R.num(c.inicio.slice(3))) + 1440) % 1440 : null);
+  return {
+    app: appNome, data: c.data, inicio: c.inicio, minutos: minutos != null ? Math.round(minutos) : null,
+    fim: c.fim || (minutos != null ? R.somaHora(c.inicio, minutos) : null), km: c.km ?? null, valor: c.valor,
+    gorjeta: c.gorjeta || 0, pago_usuario: c.pago_usuario ?? null, pagamento: c.pagamento || 'Pelo app', tipo: c.categoria || null,
+    veiculo_id, obs: 'lido do print',
+  };
+};
+const jaLancada = (c, appNome) => E.corridas.some((z) => z.app === appNome && z.data === c.data && String(z.inicio).slice(0, 5) === c.inicio);
+const corridasLidas = (l) => (l.corridas || []).filter((c) => c.data && /^\d{2}:\d{2}$/.test(c.inicio || '') && c.valor != null);
 
 // ---------- formulários ----------
 function escolherNovo() {
@@ -1106,16 +1230,7 @@ function formCorrida(x = {}) {
     const inpPrint = d.querySelector('input[data-print]');
     const dicaP = $('#dica-print', d), listaP = $('#lista-print', d);
     const pagValido = (p) => (p && [...f.pagamento.options].some((o) => o.value === p) ? p : null);
-    const montaCorrida = (c, appNome) => {
-      const minutos = c.minutos ?? (c.inicio && c.fim ? ((R.num(c.fim.slice(0, 2)) * 60 + R.num(c.fim.slice(3))) - (R.num(c.inicio.slice(0, 2)) * 60 + R.num(c.inicio.slice(3))) + 1440) % 1440 : null);
-      return {
-        app: appNome, data: c.data, inicio: c.inicio, minutos: minutos != null ? Math.round(minutos) : null,
-        fim: c.fim || (minutos != null ? R.somaHora(c.inicio, minutos) : null), km: c.km ?? null, valor: c.valor,
-        gorjeta: c.gorjeta || 0, pago_usuario: c.pago_usuario ?? null, pagamento: c.pagamento || 'Pelo app', tipo: c.categoria || null,
-        veiculo_id: f.veiculo_id?.value || vId || null, obs: 'lido do print',
-      };
-    };
-    const jaLancada = (c, appNome) => E.corridas.some((z) => z.app === appNome && z.data === c.data && String(z.inicio).slice(0, 5) === c.inicio);
+    const montaCorrida = (c, appNome) => corridaDoPrint(c, appNome, f.veiculo_id?.value || vId || null);
     inpPrint?.addEventListener('change', async () => {
       const arqs = [...(inpPrint.files || [])]; inpPrint.value = ''; if (!arqs.length) return;
       const appNome = f.app.value;
@@ -1125,7 +1240,7 @@ function formCorrida(x = {}) {
         const partes = (await Promise.all(arqs.map(preparaPrint))).flat();
         if (partes.length > 20) throw new Error('Prints demais de uma vez. Escolha menos prints.');
         const l = await D.lerPrints(appNome, partes, R.hojeLocal());
-        const cs = (l.corridas || []).filter((c) => c.data && /^\d{2}:\d{2}$/.test(c.inicio || '') && c.valor != null);
+        const cs = corridasLidas(l);
         if (!cs.length) { dicaP.textContent = 'Não achei corridas no print.' + (l.observacao ? ' ' + l.observacao : ''); return; }
         if (cs.length === 1) {
           const c = cs[0];

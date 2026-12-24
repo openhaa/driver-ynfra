@@ -23,10 +23,17 @@ export const TAXAS = {
 export const taxaDe = (forma, parcelas = 2) => (forma === 'parcelado' ? TAXAS.parcelado[parcelas] : TAXAS[forma]) ?? 0;
 
 // ---------- dados do painel ----------
+// O bloco '#ext' é o que o próprio site coletou no computador. Quando o Claude já trouxe a mesma corrida, vale a dele.
+export function semRepetir(blocos) {
+  const ext = blocos.find((r) => r.id.endsWith('#ext')), l = blocos.filter((r) => r !== ext).flatMap((r) => r.dados?.rows || []);
+  if (!ext) return l;
+  const ja = new Set(l.map((x) => x.id));
+  return l.concat((ext.dados?.rows || []).filter((x) => !ja.has(x.id)));
+}
 // Linhas de painel_dados (colecao, id, dados) no formato que as contas usam.
 export function lePainel(linhas) {
-  const arq = (ds) => linhas.filter((r) => r.colecao === 'arquivo' && r.id.split('#')[0] === ds)
-    .sort((a, b) => (+a.id.split('#')[1] || 0) - (+b.id.split('#')[1] || 0)).flatMap((r) => r.dados?.rows || []);
+  const arq = (ds) => semRepetir(linhas.filter((r) => r.colecao === 'arquivo' && r.id.split('#')[0] === ds)
+    .sort((a, b) => (+a.id.split('#')[1] || 0) - (+b.id.split('#')[1] || 0)));
   const doc = (id) => linhas.find((r) => r.colecao === 'doc' && r.id === id)?.dados || {};
   return {
     abastecimentos: arq('abastecimentos'), despesas: arq('drivvo_despesas'), pedagios: arq('pedagios'), tempo: arq('tempo_online'), corridas: arq('corridas_arquivo'),

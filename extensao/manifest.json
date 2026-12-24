@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "dryver · coleta da Uber",
+  "version": "1.0.0",
+  "description": "Lê os ganhos da sua conta da Uber neste computador quando você toca em Coletar corridas no dryver.",
+  "icons": { "192": "icone.png" },
+  "permissions": ["scripting"],
+  "host_permissions": ["https://drivers.uber.com/*"],
+  "background": { "service_worker": "fundo.js" },
+  "content_scripts": [{ "matches": ["https://dryver.ynfra.pro/*"], "js": ["ponte.js"], "run_at": "document_start" }]
+}

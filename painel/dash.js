@@ -63,9 +63,14 @@
   const SERVICOS = ['Troca de óleo', 'Manutenção', 'Pneus', 'Freios', 'Revisão'];
 
   function arquivo(ds) {
-    return bruto.painel.filter((r) => r.colecao === 'arquivo' && r.id.split('#')[0] === ds)
-      .sort((a, b) => (+a.id.split('#')[1] || 0) - (+b.id.split('#')[1] || 0))
-      .flatMap((r) => (r.dados && r.dados.rows) || []);
+    const blocos = bruto.painel.filter((r) => r.colecao === 'arquivo' && r.id.split('#')[0] === ds)
+      .sort((a, b) => (+a.id.split('#')[1] || 0) - (+b.id.split('#')[1] || 0));
+    // '#ext' = corridas que o site coletou no computador; se o Claude já trouxe a mesma, vale a dele (igual a js/calculo.js).
+    const linhas = (r) => (r.dados && r.dados.rows) || [], ext = blocos.find((r) => r.id.endsWith('#ext'));
+    const l = blocos.filter((r) => r !== ext).flatMap(linhas);
+    if (!ext) return l;
+    const ja = new Set(l.map((x) => x.id));
+    return l.concat(linhas(ext).filter((x) => !ja.has(x.id)));
   }
   const fontes = {};
   ARQUIVOS.forEach((ds) => { fontes[ds] = () => arquivo(ds); });

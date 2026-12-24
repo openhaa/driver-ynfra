@@ -64,13 +64,14 @@ export async function carregarTudo() {
   for (const r of rs) if (r.error) throw traduz(r.error);
   const [v, a, d, c] = rs.map((r) => r.data);
   // Cadastro de postos (banco/004). Enquanto o SQL não roda, o site funciona sem ele.
-  const [p, j, coleta] = await Promise.all([
+  const [p, j, coleta, aConfirmar] = await Promise.all([
     comPrazo(sb.from('postos').select('*').order('nome')).catch((e) => ({ error: e })),
     comPrazo(sb.from('jornadas').select('*').order('inicio')).catch((e) => ({ error: e })),  // banco/005
     lerColeta().catch(() => null),
+    lerColetadas().then((l) => l.filter((x) => x.a_confirmar)).catch(() => []),
   ]);
   return {
-    coleta,
+    coleta, aConfirmar,
     jornadas: j.error ? [] : j.data, jornadasAtivo: !j.error,
     postos: p.error ? [] : p.data, postosAtivo: !p.error,
     veiculos: v,
@@ -137,6 +138,23 @@ export async function pedirColeta() {
   }
   if (data?.erro) throw new Error(data.erro);
   return data.coleta;
+}
+
+// Corridas da Uber coletadas neste site (extensão). Ficam num bloco só delas, que a importação do Claude não apaga.
+const EXT = 'corridas_arquivo#ext';
+export async function lerColetadas() {
+  if (modoLocal) return [];
+  const { data, error } = await comPrazo(sb.from('painel_dados').select('dados').eq('colecao', 'arquivo').eq('id', EXT).maybeSingle());
+  if (error) throw traduz(error);
+  return data?.dados?.rows || [];
+}
+// Relê antes de gravar: troca as linhas de mesmo id e junta as novas.
+export async function gravarColetadas(linhas) {
+  if (modoLocal) throw new Error('A coleta só funciona com o site ligado ao banco.');
+  const novas = new Map(linhas.map((l) => [l.id, l])), atuais = await lerColetadas();
+  const rows = atuais.map((x) => { const n = novas.get(x.id); novas.delete(x.id); return n || x; }).concat([...novas.values()]);
+  const { error } = await comPrazo(sb.from('painel_dados').upsert({ colecao: 'arquivo', id: EXT, dados: { rows }, atualizado_em: new Date().toISOString() }, { onConflict: 'colecao,id' }));
+  if (error) throw traduz(error);
 }
 
 // Dados públicos de um CNPJ (razão social, nome fantasia, endereço). Grátis, sem chave.
