@@ -8,7 +8,7 @@ import { zodOutputFormat } from "npm:@anthropic-ai/sdk/helpers/zod";
 import { z } from "npm:zod";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
-const ORIGENS = ["https://driver.ynfra.pro", "http://localhost:8765"];
+const ORIGENS = ["https://dryver.ynfra.pro", "https://driver.ynfra.pro", "http://localhost:8765"];
 const cors = (origem: string | null) => ({
   "Access-Control-Allow-Origin": origem && ORIGENS.includes(origem) ? origem : ORIGENS[0],
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
