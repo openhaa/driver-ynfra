@@ -102,6 +102,11 @@ export async function escolhePasta() {
   await guarda('readwrite', (s) => s.put(p, 'prints')).catch(() => {});
   return p;
 }
+// Sem ninguém no PC para responder: só usa a pasta se o Chrome já deixou.
+export async function pastaLiberada() {
+  const p = temPasta() && await pastaSalva();
+  return p && (await p.queryPermission({ mode: 'read' }).catch(() => '')) === 'granted' ? p : null;
+}
 // Precisa rodar logo depois do toque: é quando o Chrome aceita perguntar.
 export async function liberaPasta(p) {
   return (await p.queryPermission({ mode: 'read' })) === 'granted' || (await p.requestPermission({ mode: 'read' })) === 'granted';

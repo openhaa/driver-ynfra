@@ -4,7 +4,10 @@ const PAGINA = 'https://drivers.uber.com/earnings/activities';
 let atual = null;  // uma coleta por vez
 
 chrome.runtime.onMessage.addListener((m, quem) => {
-  if (quem.id === chrome.runtime.id && m?.andamento) atual?.postMessage({ tipo: 'andamento', texto: m.andamento });
+  if (quem.id !== chrome.runtime.id) return;
+  // O dryver precisa continuar vivo para atender o iPhone: a economia de memória do Chrome não pode descartar a aba.
+  if (m?.manter && quem.tab) chrome.tabs.update(quem.tab.id, { autoDiscardable: false }).catch(() => {});
+  if (m?.andamento) atual?.postMessage({ tipo: 'andamento', texto: m.andamento });
 });
 
 chrome.runtime.onConnect.addListener((porta) => {

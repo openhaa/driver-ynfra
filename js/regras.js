@@ -373,10 +373,12 @@ export const COLETA_ESPERA_MIN = 15;
 export function coletaAtiva(c, agora = Date.now(), comExtensao = false) {
   return !!c && (comExtensao ? ['coletando'] : ['pedida', 'coletando']).includes(c.status) && agora - Date.parse(c.pedido_em) < COLETA_ESPERA_MIN * 60000;
 }
+// Pedido feito em outro aparelho que o Chrome do PC, com a extensão, deve atender.
+export const pedidoAberto = (c, agora = Date.now()) => c?.status === 'pedida' && coletaAtiva(c, agora);
 export function textoColeta(c, agora = Date.now()) {
   if (!c) return 'Uber e prints da 99 (precisa do PC ligado)';
   if (coletaAtiva(c, agora)) return c.status === 'coletando' ? 'Coletando agora…' : 'Pedido enviado, esperando o PC…';
-  if (['pedida', 'coletando'].includes(c.status)) return 'Sem resposta. Confira se o PC está ligado com o app Claude aberto e toque de novo.';
+  if (['pedida', 'coletando'].includes(c.status)) return 'Sem resposta. Confira se o PC está ligado com o dryver aberto no Chrome e toque de novo.';
   const d = new Date(c.terminado_em || c.pedido_em);
   const quando = d.toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', ' às');
   return c.status === 'erro' ? `Não deu certo: ${c.resumo || 'erro na coleta.'}` : `${c.resumo || 'Tudo em dia.'} (${quando})`;
