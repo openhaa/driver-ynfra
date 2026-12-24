@@ -380,6 +380,7 @@ function telaInicio() {
       <button class="atalho c-amarelo" data-novo="despesa">${I.chave}<b>Despesa</b><small>óleo, pneu, lavagem…</small></button>
       <button class="atalho largo c-ciano" data-calcular><img class="marca-calc" src="assets/tarifometro.svg" width="46" height="46" alt=""><span><b>Tarifômetro</b><small>quanto cobrar na corrida particular, com trânsito, carro e taxa do cartão</small></span></button>
       <button class="atalho largo c-azul" data-coletar>${I.coleta}<span><b>Coletar corridas</b><small></small></span></button>
+      <button class="atalho largo c-violeta" data-prints>${I.camera}<span><b>Prints da 99</b><small></small></span></button>
     </div>
     <div class="faixa" id="faixa-dinheiro" hidden></div>
     <section class="cartao">
@@ -393,12 +394,32 @@ function telaInicio() {
     </section>
     <section class="cartao"><div class="linha"><h3>Últimos lançamentos</h3><a class="btn pequeno fantasma" href="#historico">Ver tudo</a></div>${listaAgrupada(ultimos)}</section>`);
   $('[data-coletar]', app).onclick = coletar;
+  $('[data-prints]', app).onclick = () => { if (!lendoPrints) escolhaPrints.click(); };
   pintaColeta();
   acompanhaColeta();
+  soltaColetaCortada().then(pintaColeta).catch(() => {});
 }
 
 // ---------- coleta da Uber e da 99 ----------
-let tColeta = null;
+let tColeta = null, lendoPrints = '';
+// Fica fora da tela, que pode ser refeita enquanto a pessoa escolhe as fotos.
+const escolhaPrints = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*', multiple: true, hidden: true, id: 'escolha-prints' });
+document.body.append(escolhaPrints);
+escolhaPrints.onchange = async () => {
+  const fotos = [...escolhaPrints.files]; escolhaPrints.value = '';
+  if (!fotos.length || lendoPrints) return;
+  const diz = (t) => { lendoPrints = t; pintaColeta(); };
+  let texto, falhou = false;
+  diz('Lendo os prints da 99…');
+  try {
+    if (D.modoLocal) throw new Error('A leitura de print só funciona com o site ligado ao banco.');
+    texto = await leituraDosPrints(fotos, await D.carregarPainel(), diz);
+  } catch (e) { texto = e.message; falhou = true; }
+  lendoPrints = '';
+  await recarregar().catch(() => {});
+  if (E.aba === 'inicio' && !$('dialog[open]')) render(); else pintaColeta();
+  aviso(texto, falhou);
+};
 // Mexe só no botão: a tela não é refeita enquanto a pessoa usa outro formulário.
 function pintaColeta() {
   const b = $('[data-coletar]', app); if (!b) return;
@@ -406,6 +427,9 @@ function pintaColeta() {
   // No computador sem a extensão o botão também funciona, mas pede a coleta ao Chrome que tem a extensão.
   const semExt = !b.disabled && K.temPasta() && matchMedia('(pointer: fine)').matches && !K.temExtensao();
   $('small', b).textContent = coletandoAqui || R.textoColeta(E.coleta) + (semExt ? ' · A extensão não está neste Chrome.' : '');
+  const p = $('[data-prints]', app);
+  p.disabled = !!lendoPrints;
+  $('small', p).textContent = lendoPrints || 'escolha as fotos e o dryver lança as corridas';
   const fx = $('#faixa-dinheiro', app), n = E.aConfirmar.length;
   fx.hidden = !n;
   if (n) { fx.innerHTML = `${n === 1 ? 'Uma corrida em dinheiro espera' : n + ' corridas em dinheiro esperam'} o valor que você recebeu. <a href="#">Conferir</a>`; $('a', fx).onclick = (e) => { e.preventDefault(); confereDinheiro(); }; }
@@ -438,21 +462,28 @@ function acompanhaColeta() {
 
 // O PC atende o toque feito no iPhone: com a extensão, esta página procura um pedido aberto a cada 20 s
 // (numa aba escondida o Chrome pode espaçar para 1 min). A trava evita que duas abas coletem juntas.
+const TRAVA = 'dryver-coleta';
 let tPedido = null;
 function atendePedidos() {
   clearTimeout(tPedido);
   if (D.modoLocal || !K.temExtensao()) return;
   tPedido = setTimeout(async () => {
     try {
-      if (E.usuario && !coletandoAqui && R.pedidoAberto(await D.lerColeta())) {
-        await navigator.locks.request('dryver-coleta', { ifAvailable: true }, async (minha) => {
-          const c = minha && await D.lerColeta();
-          if (c && !coletandoAqui && R.pedidoAberto(c)) await coletarAqui(c);
-        });
-      }
+      const c = E.usuario && !coletandoAqui && await D.lerColeta();
+      if (c && !coletandoAqui && R.pedidoAberto(c)) await coletarAqui(c);
     } catch { /* sem internet: tenta na próxima */ }
     atendePedidos();
   }, 20000);
+}
+// A página que coleta segura a trava. Se ninguém segura, a coleta foi cortada (página fechada): solta o botão.
+async function soltaColetaCortada() {
+  const c = E.coleta;
+  if (!K.temExtensao() || coletandoAqui || c?.por !== 'extensao' || !R.coletaAtiva(c, Date.now(), true)) return;
+  if ((await navigator.locks.query()).held.some((t) => t.name === TRAVA)) return;
+  const agora = await D.lerColeta();
+  if (coletandoAqui || agora?.status !== 'coletando' || agora.pedido_em !== c.pedido_em) { E.coleta = agora; return; }
+  E.coleta = { ...agora, status: 'erro', terminado_em: new Date().toISOString(), resumo: 'a página foi fechada no meio da coleta. Toque de novo.' };
+  await D.salvarDoc('coleta', E.coleta);
 }
 
 // Pasta dos prints da 99. O Chrome lembra dela, mas pode pedir para confirmar de novo.
@@ -470,7 +501,11 @@ async function pastaDosPrints() {
     });
   });
 }
-async function coletarAqui(pedido = null) {
+const coletarAqui = (pedido = null) => navigator.locks.request(TRAVA, { ifAvailable: true }, (minha) => {
+  if (minha) return coletaComTrava(pedido);
+  if (!pedido) aviso('Já existe uma coleta em andamento.', true);
+});
+async function coletaComTrava(pedido) {
   const diz = (t) => { coletandoAqui = t; pintaColeta(); };
   diz('Começando…');
   const pedido_em = pedido?.pedido_em || new Date().toISOString();
@@ -478,12 +513,14 @@ async function coletarAqui(pedido = null) {
   try {
     const pasta = pedido ? await K.pastaLiberada() : await pastaDosPrints();  // primeiro: a permissão da pasta só pode ser pedida logo depois do toque
     const emCurso = await D.lerColeta();
-    if (R.coletaAtiva(emCurso, Date.now(), true)) { E.coleta = emCurso; aviso('Já existe uma coleta em andamento.', true); return; }
+    if (pedido && !R.pedidoAberto(emCurso)) return;
+    // Com a trava na mão, um 'coletando' da extensão só pode ser de uma página que fechou no meio.
+    if (R.coletaAtiva(emCurso, Date.now(), true) && emCurso.por !== 'extensao') { E.coleta = emCurso; aviso('Já existe uma coleta em andamento.', true); return; }
     await D.salvarDoc('coleta', { status: 'coletando', pedido_em, por: 'extensao' });
     const partes = [], erros = [];
     try { partes.push(await coletaUber(diz)); } catch (e) { erros.push(e.message); }
     if (pasta) { try { const t = await coletaPrints(pasta, diz); if (t) partes.push(t); } catch (e) { erros.push('Prints da 99: ' + e.message); } }
-    else partes.push('prints da 99 não lidos');
+    else if (K.temPasta()) partes.push('prints da 99 não lidos');
     fim = { status: erros.length ? 'erro' : 'pronta', resumo: [...partes, ...erros].join(' · ') };
   } catch (e) { fim = { status: 'erro', resumo: e.message }; }
   finally {
@@ -509,12 +546,16 @@ async function coletaUber(diz) {
   return (n ? `Uber: ${n} ${n === 1 ? 'corrida nova' : 'corridas novas'}, ${R.reais(total)}` : 'Uber: nada novo') + (r.faltaram ? ` (faltam ${r.faltaram}, toque de novo mais tarde)` : '');
 }
 async function coletaPrints(pasta, diz) {
-  const doc = (await D.carregarPainel()).filter((x) => x.colecao === 'doc' || x.id.startsWith('corridas_arquivo#'));
-  let lidos = doc.find((x) => x.colecao === 'doc' && x.id === 'coleta_prints')?.dados?.lidos || [];
+  const painel = await D.carregarPainel();
+  const lidos = painel.find((x) => x.colecao === 'doc' && x.id === 'coleta_prints')?.dados?.lidos || [];
   const arquivos = await K.printsNovos(pasta, lidos);
   if (!arquivos.length) return '99: nenhum print novo';
-  const no99 = new Set(C.lePainel(doc).corridas.filter((l) => l.app === '99').map((l) => l.data + '|' + l.inicio));
-  let novas = 0, vazios = 0;
+  return leituraDosPrints(arquivos, painel, diz, async (nomes) => { lidos.push(...nomes); await D.salvarDoc('coleta_prints', { lidos }); });
+}
+// Lê os prints e lança as corridas que ainda não existem (mesmo dia e hora de início).
+async function leituraDosPrints(arquivos, painel, diz, lido) {
+  const no99 = new Set(C.lePainel(painel.filter((x) => x.colecao === 'doc' || x.id.startsWith('corridas_arquivo#'))).corridas.filter((l) => l.app === '99').map((l) => l.data + '|' + l.inicio));
+  let novas = 0, repetidas = 0, vazios = 0;
   // Prints seguidos podem ser da mesma corrida: vão juntos, até 20 pedaços por leitura.
   const lotes = [];
   for (const a of arquivos) {
@@ -527,14 +568,16 @@ async function coletaPrints(pasta, diz) {
     const cs = corridasLidas(await D.lerPrints('99', l.partes, R.hojeLocal()));
     if (!cs.length) vazios += l.nomes.length;
     for (const c of cs) {
-      if (jaLancada(c, '99') || no99.has(c.data + '|' + c.inicio)) continue;
-      const salva = await D.salvar('corridas', corridaDoPrint(c, '99', veiculoPadrao()));
-      E.corridas.push({ ...corridaDoPrint(c, '99', veiculoPadrao()), ...salva }); novas++;
+      if (jaLancada(c, '99') || no99.has(c.data + '|' + c.inicio)) { repetidas++; continue; }
+      const nova = corridaDoPrint(c, '99', veiculoPadrao()), salva = await D.salvar('corridas', nova);
+      E.corridas.push({ ...nova, ...salva }); novas++;
     }
-    lidos = [...lidos, ...l.nomes];
-    await D.salvarDoc('coleta_prints', { lidos });
+    await lido?.(l.nomes);
   }
-  return `99: ${novas ? novas + (novas === 1 ? ' corrida nova' : ' corridas novas') : 'nada novo'}` + (vazios ? ` (não achei corrida em ${vazios} ${vazios === 1 ? 'print' : 'prints'})` : '');
+  const partes = [novas ? novas + (novas === 1 ? ' corrida nova' : ' corridas novas') : 'nada novo'];
+  if (repetidas) partes.push(repetidas === 1 ? '1 já estava lançada' : `${repetidas} já estavam lançadas`);
+  if (vazios) partes.push(`não achei corrida em ${vazios} ${vazios === 1 ? 'print' : 'prints'}`);
+  return '99: ' + partes.join(', ');
 }
 // Corridas em dinheiro: o app não sabe quanto o passageiro entregou.
 function confereDinheiro() {

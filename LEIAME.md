@@ -47,6 +47,10 @@ O botão escolhe o caminho sozinho: se a extensão do Chrome responder, a coleta
 A extensão só entra em drivers.uber.com e só devolve a lista e os detalhes das corridas; as contas ficam em `js/coleta.js`.
 As corridas vão para o bloco `corridas_arquivo#ext` de `painel_dados`. A planilha do Excel só muda na coleta do Claude.
 
+**Prints da 99**
+O botão "Prints da 99" abre as fotos (iPhone ou PC), lê com a função `ler-foto` e lança as corridas novas. Não depende do PC.
+No Chrome do PC os prints também podem vir da pasta; o Brave bloqueia o acesso a pastas, então lá só vale o botão.
+
 **No iPhone**
 O botão grava um pedido no doc `coleta` de `painel_dados`. O dryver aberto no Chrome do PC, com a extensão, olha esse doc
 a cada 20 s a 1 min, coleta e grava o andamento. O PC precisa estar ligado, acordado, com uma aba do dryver aberta e logada.
