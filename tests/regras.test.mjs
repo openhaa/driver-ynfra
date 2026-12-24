@@ -85,3 +85,14 @@ console.log('ok unidade da alimentação');
   for (const a of readdirSync(new URL('../js/', import.meta.url))) assert.ok(sw.includes(`'js/${a}'`), 'falta no sw.js: ' + a);
   console.log('ok versão');
 }
+
+{
+  const t0 = Date.parse('2026-12-24T22:00:00Z'), em = '2026-12-24T22:00:00Z', min = 60000;
+  assert.equal(R.coletaAtiva(null), false);
+  assert.equal(R.coletaAtiva({ status: 'pedida', pedido_em: em }, t0 + 5 * min), true);
+  assert.equal(R.coletaAtiva({ status: 'coletando', pedido_em: em }, t0 + 16 * min), false);
+  assert.equal(R.coletaAtiva({ status: 'pronta', pedido_em: em }, t0 + min), false);
+  assert.match(R.textoColeta({ status: 'pedida', pedido_em: em }, t0 + 16 * min), /Sem resposta/);
+  assert.equal(R.textoColeta({ status: 'pronta', pedido_em: em, terminado_em: '2026-12-24T22:04:00Z', resumo: '3 corridas novas' }, t0 + 5 * min), '3 corridas novas (24/12 às 19:04)');
+  console.log('ok coleta');
+}

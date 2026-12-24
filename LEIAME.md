@@ -35,3 +35,21 @@ Para usar o trânsito previsto de verdade (TomTom, grátis até 2.500 buscas de 
 1. Criar a conta em https://developer.tomtom.com e copiar a chave (API key).
 2. Supabase > **Edge Functions > Secrets**: adicionar `TOMTOM_API_KEY` com a chave.
 3. Publicar a função `rota` (`supabase/functions/rota/index.ts`), com "Verify JWT" ligado.
+
+## Botão "Coletar corridas"
+O botão escolhe o caminho sozinho: se a extensão do Chrome responder, a coleta é feita ali mesmo; senão (iPhone), é pelo Claude.
+
+**No computador (extensão, pasta `extensao/`)**
+1. Copiar a pasta `extensao` para o computador, abrir `chrome://extensions`, ligar "Modo do desenvolvedor", clicar em
+   "Carregar sem compactação" e escolher a pasta. Recarregar o dryver.
+2. Estar logado em drivers.uber.com no mesmo Chrome. No primeiro toque, escolher a pasta `Dryver\99\prints`.
+
+A extensão só entra em drivers.uber.com e só devolve a lista e os detalhes das corridas; as contas ficam em `js/coleta.js`.
+As corridas vão para o bloco `corridas_arquivo#ext` de `painel_dados`. A planilha do Excel só muda na coleta do Claude.
+
+**No iPhone (Claude)**
+O botão chama a função `coletar`, que acorda o Claude. Ele coleta a Uber no PC (ligado, com o app
+Claude aberto e a Uber logada) e os prints da pasta `Dryver\99\prints`, e grava o andamento em `painel_dados` (doc `coleta`).
+1. claude.ai/code/routines > "Coleta diária de corridas Uber" > **Edit** > **Trigger** > **+** > **API** > **Generate token**.
+2. Supabase > **Edge Functions > Secrets**: adicionar `COLETA_TOKEN` com esse token.
+3. Publicar a função `coletar` (`supabase/functions/coletar/index.ts`), com "Verify JWT" ligado.

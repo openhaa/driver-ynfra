@@ -64,11 +64,14 @@ export async function carregarTudo() {
   for (const r of rs) if (r.error) throw traduz(r.error);
   const [v, a, d, c] = rs.map((r) => r.data);
   // Cadastro de postos (banco/004). Enquanto o SQL não roda, o site funciona sem ele.
-  const [p, j] = await Promise.all([
+  const [p, j, coleta, aConfirmar] = await Promise.all([
     comPrazo(sb.from('postos').select('*').order('nome')).catch((e) => ({ error: e })),
     comPrazo(sb.from('jornadas').select('*').order('inicio')).catch((e) => ({ error: e })),  // banco/005
+    lerColeta().catch(() => null),
+    lerColetadas().then((l) => l.filter((x) => x.a_confirmar)).catch(() => []),
   ]);
   return {
+    coleta, aConfirmar,
     jornadas: j.error ? [] : j.data, jornadasAtivo: !j.error,
     postos: p.error ? [] : p.data, postosAtivo: !p.error,
     veiculos: v,
@@ -115,6 +118,43 @@ export async function salvar(tabela, registro) {
 function colunaFaltando(e) {
   const m = String(e?.message || '');
   return (m.match(/Could not find the '(\w+)' column/) || m.match(/column "?(\w+)"? of relation .* does not exist/) || m.match(/column \w+\.(\w+) does not exist/) || [])[1] || null;
+}
+
+// Coleta da Uber e da 99 pelo botão da tela inicial: a função "coletar" acorda o Claude, que grava o andamento aqui.
+export async function lerColeta() {
+  if (modoLocal) return null;
+  const { data, error } = await comPrazo(sb.from('painel_dados').select('dados').eq('colecao', 'doc').eq('id', 'coleta').maybeSingle());
+  if (error) throw traduz(error);
+  return data?.dados || null;
+}
+export async function pedirColeta() {
+  if (modoLocal) throw new Error('A coleta só funciona com o site ligado ao banco.');
+  const { data, error } = await comPrazo(sb.functions.invoke('coletar', { body: {} }), 40000, 'O pedido demorou demais. Tente de novo.');
+  if (error) {
+    let msg = error.message;
+    try { const corpo = await error.context?.json?.(); if (corpo?.erro) msg = corpo.erro; } catch { /* corpo sem JSON */ }
+    if (/Failed to send|not found|404|non-2xx/i.test(msg)) msg = 'A coleta ainda não foi ativada no Supabase.';
+    throw new Error(msg);
+  }
+  if (data?.erro) throw new Error(data.erro);
+  return data.coleta;
+}
+
+// Corridas da Uber coletadas neste site (extensão). Ficam num bloco só delas, que a importação do Claude não apaga.
+const EXT = 'corridas_arquivo#ext';
+export async function lerColetadas() {
+  if (modoLocal) return [];
+  const { data, error } = await comPrazo(sb.from('painel_dados').select('dados').eq('colecao', 'arquivo').eq('id', EXT).maybeSingle());
+  if (error) throw traduz(error);
+  return data?.dados?.rows || [];
+}
+// Relê antes de gravar: troca as linhas de mesmo id e junta as novas.
+export async function gravarColetadas(linhas) {
+  if (modoLocal) throw new Error('A coleta só funciona com o site ligado ao banco.');
+  const novas = new Map(linhas.map((l) => [l.id, l])), atuais = await lerColetadas();
+  const rows = atuais.map((x) => { const n = novas.get(x.id); novas.delete(x.id); return n || x; }).concat([...novas.values()]);
+  const { error } = await comPrazo(sb.from('painel_dados').upsert({ colecao: 'arquivo', id: EXT, dados: { rows }, atualizado_em: new Date().toISOString() }, { onConflict: 'colecao,id' }));
+  if (error) throw traduz(error);
 }
 
 // Dados públicos de um CNPJ (razão social, nome fantasia, endereço). Grátis, sem chave.
