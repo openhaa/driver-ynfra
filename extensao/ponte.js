@@ -1,5 +1,6 @@
 // Liga o site dryver à extensão. O site só pode pedir uma coisa: ler as corridas da Uber.
 document.documentElement.dataset.dryverExtensao = chrome.runtime.getManifest().version;
+try { chrome.runtime.sendMessage({ manter: true }).catch(() => {}); } catch { /* extensão recarregada */ }
 addEventListener('message', (e) => {
   if (e.source !== window || e.origin !== location.origin || e.data?.dryver !== 'coletar-uber') return;
   const { id, params } = e.data;

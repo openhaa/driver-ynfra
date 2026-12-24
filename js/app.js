@@ -403,9 +403,9 @@ let tColeta = null;
 function pintaColeta() {
   const b = $('[data-coletar]', app); if (!b) return;
   b.disabled = !!coletandoAqui || R.coletaAtiva(E.coleta, Date.now(), K.temExtensao());
-  // No computador sem a extensão o botão também funciona, mas pelo Claude: avisa para não parecer a mesma coisa.
+  // No computador sem a extensão o botão também funciona, mas pede a coleta ao Chrome que tem a extensão.
   const semExt = !b.disabled && K.temPasta() && matchMedia('(pointer: fine)').matches && !K.temExtensao();
-  $('small', b).textContent = coletandoAqui || R.textoColeta(E.coleta) + (semExt ? ' · Pelo Claude: a extensão não está neste Chrome.' : '');
+  $('small', b).textContent = coletandoAqui || R.textoColeta(E.coleta) + (semExt ? ' · A extensão não está neste Chrome.' : '');
   const fx = $('#faixa-dinheiro', app), n = E.aConfirmar.length;
   fx.hidden = !n;
   if (n) { fx.innerHTML = `${n === 1 ? 'Uma corrida em dinheiro espera' : n + ' corridas em dinheiro esperam'} o valor que você recebeu. <a href="#">Conferir</a>`; $('a', fx).onclick = (e) => { e.preventDefault(); confereDinheiro(); }; }
@@ -425,11 +425,34 @@ function acompanhaColeta() {
     if (!document.hidden && E.usuario) {
       const antes = E.coleta?.status;
       E.coleta = await D.lerColeta().catch(() => E.coleta);
+      if (E.coleta?.status !== antes && ['pronta', 'erro'].includes(E.coleta?.status)) {
+        await recarregar().catch(() => {});
+        if (E.aba === 'inicio' && !$('dialog[open]')) render();
+      }
       if (E.coleta?.status !== antes && E.coleta?.status === 'pronta') aviso('Coleta pronta');
       if (E.coleta?.status !== antes && E.coleta?.status === 'erro') aviso('A coleta não deu certo', true);
     }
     pintaColeta(); acompanhaColeta();
   }, 10000);
+}
+
+// O PC atende o toque feito no iPhone: com a extensão, esta página procura um pedido aberto a cada 20 s
+// (numa aba escondida o Chrome pode espaçar para 1 min). A trava evita que duas abas coletem juntas.
+let tPedido = null;
+function atendePedidos() {
+  clearTimeout(tPedido);
+  if (D.modoLocal || !K.temExtensao()) return;
+  tPedido = setTimeout(async () => {
+    try {
+      if (E.usuario && !coletandoAqui && R.pedidoAberto(await D.lerColeta())) {
+        await navigator.locks.request('dryver-coleta', { ifAvailable: true }, async (minha) => {
+          const c = minha && await D.lerColeta();
+          if (c && !coletandoAqui && R.pedidoAberto(c)) await coletarAqui(c);
+        });
+      }
+    } catch { /* sem internet: tenta na próxima */ }
+    atendePedidos();
+  }, 20000);
 }
 
 // Pasta dos prints da 99. O Chrome lembra dela, mas pode pedir para confirmar de novo.
@@ -447,13 +470,13 @@ async function pastaDosPrints() {
     });
   });
 }
-async function coletarAqui() {
+async function coletarAqui(pedido = null) {
   const diz = (t) => { coletandoAqui = t; pintaColeta(); };
   diz('Começando…');
-  const pedido_em = new Date().toISOString();
+  const pedido_em = pedido?.pedido_em || new Date().toISOString();
   let fim;
   try {
-    const pasta = await pastaDosPrints();  // primeiro: a permissão da pasta só pode ser pedida logo depois do toque
+    const pasta = pedido ? await K.pastaLiberada() : await pastaDosPrints();  // primeiro: a permissão da pasta só pode ser pedida logo depois do toque
     const emCurso = await D.lerColeta();
     if (R.coletaAtiva(emCurso, Date.now(), true)) { E.coleta = emCurso; aviso('Já existe uma coleta em andamento.', true); return; }
     await D.salvarDoc('coleta', { status: 'coletando', pedido_em, por: 'extensao' });
@@ -472,7 +495,7 @@ async function coletarAqui() {
   }
   if (!fim) return;
   aviso(fim.status === 'erro' ? 'A coleta não foi completa' : 'Coleta pronta', fim.status === 'erro');
-  if (E.aConfirmar.length && !$('dialog[open]')) confereDinheiro();
+  if (!pedido && E.aConfirmar.length && !$('dialog[open]')) confereDinheiro();
 }
 async function coletaUber(diz) {
   diz('Abrindo a Uber…');
@@ -1810,3 +1833,4 @@ D.aoMudarSessao((ev) => { if (ev === 'PASSWORD_RECOVERY') formSenha(); if (ev ==
 document.addEventListener('visibilitychange', () => { if (!document.hidden && E.usuario) recarregar().then(render).catch(() => {}); });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
 iniciar().then(() => { const e = retoma(); if (e?.calculo && E.usuario) formCalculo(e.calculo); else confereVersao(); });
+atendePedidos();

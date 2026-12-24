@@ -37,7 +37,7 @@ Para usar o trânsito previsto de verdade (TomTom, grátis até 2.500 buscas de 
 3. Publicar a função `rota` (`supabase/functions/rota/index.ts`), com "Verify JWT" ligado.
 
 ## Botão "Coletar corridas"
-O botão escolhe o caminho sozinho: se a extensão do Chrome responder, a coleta é feita ali mesmo; senão (iPhone), é pelo Claude.
+O botão escolhe o caminho sozinho: se a extensão do Chrome responder, a coleta é feita ali mesmo; senão (iPhone), o pedido vai para o Chrome do PC.
 
 **No computador (extensão, pasta `extensao/`)**
 1. Copiar a pasta `extensao` para o computador, abrir `chrome://extensions`, ligar "Modo do desenvolvedor", clicar em
@@ -47,9 +47,8 @@ O botão escolhe o caminho sozinho: se a extensão do Chrome responder, a coleta
 A extensão só entra em drivers.uber.com e só devolve a lista e os detalhes das corridas; as contas ficam em `js/coleta.js`.
 As corridas vão para o bloco `corridas_arquivo#ext` de `painel_dados`. A planilha do Excel só muda na coleta do Claude.
 
-**No iPhone (Claude)**
-O botão chama a função `coletar`, que acorda o Claude. Ele coleta a Uber no PC (ligado, com o app
-Claude aberto e a Uber logada) e os prints da pasta `Dryver\99\prints`, e grava o andamento em `painel_dados` (doc `coleta`).
-1. claude.ai/code/routines > "Coleta diária de corridas Uber" > **Edit** > **Trigger** > **+** > **API** > **Generate token**.
-2. Supabase > **Edge Functions > Secrets**: adicionar `COLETA_TOKEN` com esse token.
-3. Publicar a função `coletar` (`supabase/functions/coletar/index.ts`), com "Verify JWT" ligado.
+**No iPhone**
+O botão grava um pedido no doc `coleta` de `painel_dados`. O dryver aberto no Chrome do PC, com a extensão, olha esse doc
+a cada 20 s a 1 min, coleta e grava o andamento. O PC precisa estar ligado, acordado, com uma aba do dryver aberta e logada.
+Os prints da 99 só entram se o Chrome já tiver permissão para a pasta. Um pedido sem resposta vence em 15 min.
+A função `coletar` do Supabase não é mais usada.

@@ -1,5 +1,6 @@
 // Camada de dados: Supabase (padrão) ou "modo local" quando config.js está vazio.
 import { comPrazo, criaRota } from './rota.js';
+import { coletaAtiva } from './regras.js';
 export { comPrazo };
 const cfg = window.CONFIG_SITE || {};
 export const modoLocal = !cfg.supabaseUrl || !cfg.supabaseAnonKey;
@@ -120,7 +121,7 @@ function colunaFaltando(e) {
   return (m.match(/Could not find the '(\w+)' column/) || m.match(/column "?(\w+)"? of relation .* does not exist/) || m.match(/column \w+\.(\w+) does not exist/) || [])[1] || null;
 }
 
-// Coleta da Uber e da 99 pelo botão da tela inicial: a função "coletar" acorda o Claude, que grava o andamento aqui.
+// Coleta da Uber e da 99 pelo botão da tela inicial: quem coleta é o Chrome do PC, pela extensão. O pedido e o andamento ficam aqui.
 export async function lerColeta() {
   if (modoLocal) return null;
   const { data, error } = await comPrazo(sb.from('painel_dados').select('dados').eq('colecao', 'doc').eq('id', 'coleta').maybeSingle());
@@ -129,15 +130,11 @@ export async function lerColeta() {
 }
 export async function pedirColeta() {
   if (modoLocal) throw new Error('A coleta só funciona com o site ligado ao banco.');
-  const { data, error } = await comPrazo(sb.functions.invoke('coletar', { body: {} }), 40000, 'O pedido demorou demais. Tente de novo.');
-  if (error) {
-    let msg = error.message;
-    try { const corpo = await error.context?.json?.(); if (corpo?.erro) msg = corpo.erro; } catch { /* corpo sem JSON */ }
-    if (/Failed to send|not found|404|non-2xx/i.test(msg)) msg = 'A coleta ainda não foi ativada no Supabase.';
-    throw new Error(msg);
-  }
-  if (data?.erro) throw new Error(data.erro);
-  return data.coleta;
+  const atual = await lerColeta();
+  if (coletaAtiva(atual)) return atual;
+  const coleta = { status: 'pedida', pedido_em: new Date().toISOString() };
+  await salvarDoc('coleta', coleta);
+  return coleta;
 }
 
 // Corridas da Uber coletadas neste site (extensão). Ficam num bloco só delas, que a importação do Claude não apaga.
