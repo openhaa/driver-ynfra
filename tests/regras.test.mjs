@@ -75,3 +75,13 @@ assert.deepEqual(R.leItens('2× Doce, 0,206 kg Doce (Carolina), Suco, 0,5 L Suco
   [[2, 'un', 'Doce'], [0.206, 'kg', 'Doce (Carolina)'], [1, 'un', 'Suco'], [0.5, 'L', 'Suco']]);
 assert.equal(R.leItens('2× Doce, 0,206 kg Doce (Carolina)').map((i) => R.textoItem(i.q, i.un, i.tipo)).join(', '), '2× Doce, 0,206 kg Doce (Carolina)');
 console.log('ok unidade da alimentação');
+
+// A versão da página e a do sw.js sobem juntas; todo arquivo do site está na lista.
+{
+  const { readFileSync, readdirSync } = await import('node:fs');
+  const { VERSAO } = await import('../js/versao.js');
+  const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
+  assert.equal(sw.match(/VERSAO = '([^']+)'/)[1], VERSAO);
+  for (const a of readdirSync(new URL('../js/', import.meta.url))) assert.ok(sw.includes(`'js/${a}'`), 'falta no sw.js: ' + a);
+  console.log('ok versão');
+}

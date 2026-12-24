@@ -2,6 +2,7 @@ import * as R from './regras.js';
 import * as D from './dados.js';
 import { criaMapa, linkGoogle } from './mapa.js';
 import { nomeDoPonto } from './rota.js';
+import { versaoNova, atualiza, retoma } from './versao.js';
 import * as C from './calculo.js';
 import { PEDAGIOS, PEDAGIOS_EM } from './pedagios.js';
 import { criaParadas, paraBanco, destinosDe, trajetoDe } from './paradas.js';
@@ -76,6 +77,10 @@ matchMedia('(prefers-color-scheme: light)').addEventListener?.('change', () => {
 let tocouFora = false;
 dlg.addEventListener('pointerdown', (e) => { tocouFora = e.target === dlg; });
 dlg.addEventListener('click', (e) => { if (e.target === dlg && tocouFora) fechar(); });
+// Ao voltar para o app e a cada 10 min: atualiza sozinho, mas nunca com um formulário aberto.
+async function confereVersao() { if (document.hidden || $('dialog[open]')) return; const nova = await versaoNova(); if (nova && !$('dialog[open]')) await atualiza(nova); }
+setInterval(confereVersao, 10 * 60000);
+document.addEventListener('visibilitychange', confereVersao);
 function confirmar(titulo, texto, rotulo = 'Confirmar') {
   return new Promise((ok) => {
     abrir(`<h2>${esc(titulo)}</h2><p class="mudo">${esc(texto)}</p>
@@ -1144,7 +1149,7 @@ function formCorrida(x = {}) {
 // ---------- Tarifômetro: calculadora de corrida particular ----------
 let _painel = null;  // linhas do painel, lidas uma vez por abertura do site
 const FORMAS = [['avista', 'Pix ou dinheiro'], ['debito', 'Débito'], ['credito', 'Crédito à vista'], ['parcelado', 'Crédito parcelado']];
-function formCalculo() {
+function formCalculo(inicial = null) {
   const lugares = [...new Set(E.corridas.flatMap((c) => [c.origem, ...destinosDe(c)]).filter(Boolean))].sort();
   const daqui = new Date(Date.now() + 30 * 60000);
   const chave = (nome, t, sub, on) => `<label class="chave"><span>${t}<small class="fraco" style="display:block">${sub}</small></span><input type="checkbox" name="${nome}" ${on ? 'checked' : ''}></label>`;
@@ -1303,10 +1308,18 @@ function formCalculo() {
         + (todos.some((x) => x.estimado) ? 'Há valor estimado: confira. ' : '') + (fora ? 'Só conheço os pedágios do estado de São Paulo: some os dos outros estados. ' : '')
         + (f.pedagio.dataset.mao ? 'Está valendo o valor que você digitou. ' : '') + (todos.length ? `Tarifas conferidas em ${PEDAGIOS_EM.split('-').reverse().join('/')}, sem desconto de tag. Mapa © OpenStreetMap.` : '');
     };
+    // Nunca calcular preço com versão antiga: se saiu outra, recarrega e volta com o que foi digitado.
+    const camposDoCalculo = () => [...f.elements].filter((e) => e.name && !/^(aj_|cam_)/.test(e.name) && (!['km', 'minutos', 'pedagio'].includes(e.name) || e.dataset.mao));
+    const emDia = async (buscar) => {
+      const nova = await versaoNova(); if (!nova || !d.contains(f)) return;
+      dica.textContent = 'Atualizando o app para a versão nova…';
+      await atualiza(nova, { calculo: { destinos: paradas.valores(), buscar, campos: camposDoCalculo().map((e) => [e.name, e.value, e.checked, e.dataset.mao || '']) } });
+    };
     const buscaRota = async () => {
       const vez = ++buscando, bt = $('#calc-rota', d);
       bt.disabled = true; dica.textContent = 'Buscando a rota…';
       try {
+        await emDia(true); if (vez !== buscando) return;
         const ps = [];
         for (const l of lugaresDaRota()) { ps.push(await D.acharLugar(l, buscaRota)); if (vez !== buscando) return; }
         const ini = saida(), r = await D.buscarTrechos(ps, ini, () => vez === buscando);
@@ -1409,7 +1422,18 @@ function formCalculo() {
     f.espera.addEventListener('input', aplicaRota);
     f.veiculo_id?.addEventListener('change', () => { montaBase(); mostra(); });
     ['km', 'minutos', 'busca', 'espera', 'pedagio', 'taxa'].forEach((n) => f[n].addEventListener('input', mostra));
-    ajustaTaxa(); mostra(); carregaBase();
+    if (inicial) {  // voltou de uma atualização do app: repõe o que estava preenchido
+      paradas.define(inicial.destinos);
+      const repoe = (so) => inicial.campos.forEach(([n, v, marcado, mao]) => {
+        if (so && n !== so) return;
+        const e = [...f.elements].find((x) => x.name === n && (x.type !== 'radio' || x.value === v)); if (!e) return;
+        if (e.type === 'radio' || e.type === 'checkbox') e.checked = marcado; else e.value = v;
+        if (mao) e.dataset.mao = mao;
+      });
+      repoe(); f.volta.closest('label').hidden = f.idavolta.checked; ajustaTaxa(); repoe('taxa'); mostra();
+      carregaBase().then(() => { if (d.contains(f)) { repoe('adicional'); mostra(); } });
+      if (inicial.buscar) buscaRota();
+    } else { ajustaTaxa(); mostra(); carregaBase(); emDia(false); }
   });
 }
 
@@ -1638,5 +1662,5 @@ async function iniciar() {
 }
 D.aoMudarSessao((ev) => { if (ev === 'PASSWORD_RECOVERY') formSenha(); if (ev === 'SIGNED_OUT') telaLogin(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && E.usuario) recarregar().then(render).catch(() => {}); });
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
-iniciar();
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
+iniciar().then(() => { const e = retoma(); if (e?.calculo && E.usuario) formCalculo(e.calculo); else confereVersao(); });
