@@ -82,12 +82,17 @@ for (const [km, minutos] of [[40, 40], [40, 120], [5, 8]]) {   // o pedágio aum
 console.log('ok pedágios');
 
 // Coordenadas coladas do Google Maps e escolha do caminho (corrida de 24/12/2026 em Itu: 29,8 km em 35 min x 14,5 km em 36 min).
-const { lePonto, escolheRota } = await import('../js/rota.js');
+const { lePonto, escolheRota, poeNomeAntes } = await import('../js/rota.js');
 for (const t of [`23°11'44.8"S 47°21'46.8"W`, '23°11′44,8″S, 47°21′46,8″O', '-23.19578, -47.36300', '-23,19578; -47,36300', 'https://www.google.com/maps/place/X/@-23.1,-47.2,17z/data=!3d-23.19578!4d-47.363']) {
   const p = lePonto(t); assert.ok(p && Math.abs(p.lat + 23.19578) < 1e-4 && Math.abs(p.lng + 47.363) < 1e-4, t);
 }
 for (const t of ['Rua 23, 1431', '13304-640', 'Rua A, 75, Itu', '']) assert.equal(lePonto(t), null, t);
 assert.equal(escolheRota([{ km: 29.8, minutos: 35 }, { km: 14.5, minutos: 36.3 }])[0].km, 14.5);
 assert.equal(escolheRota([{ km: 100, minutos: 80 }, { km: 90, minutos: 110 }])[0].km, 100);
+assert.equal(escolheRota([{ km: 184.9, minutos: 148 }, { km: 168.8, minutos: 162 }])[0].km, 184.9);
 assert.equal(escolheRota([{ km: 10, minutos: 20 }, { km: 10.1, minutos: 20.5 }]).length, 1);
+const av = [{ nome: 'Avenida Doutor Otaviano, Itu' }, { nome: 'Pastelaria Rodocenter · Avenida Doutor Otaviano, 500, Itu' }];
+assert.equal(poeNomeAntes('Rodocenter, Av. Dr. Otaviano - Liberdade, Itu', av)[0], av[1]);
+assert.deepEqual(poeNomeAntes('Avenida Doutor Otaviano, Itu', av), av);
+assert.deepEqual(poeNomeAntes('Lugar Desconhecido, Itu', av), av);
 console.log('ok coordenadas e caminho');
