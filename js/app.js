@@ -1,5 +1,7 @@
 import * as R from './regras.js';
 import * as D from './dados.js';
+import { criaMapa, linkGoogle } from './mapa.js';
+import { nomeDoPonto } from './rota.js';
 import * as C from './calculo.js';
 import { PEDAGIOS, PEDAGIOS_EM } from './pedagios.js';
 import { criaParadas, paraBanco, destinosDe, trajetoDe } from './paradas.js';
@@ -70,7 +72,10 @@ function aplicaTema(t = temaSalvo()) {
 }
 aplicaTema();
 matchMedia('(prefers-color-scheme: light)').addEventListener?.('change', () => { if (temaSalvo() === 'auto') { aplicaTema('auto'); if (E.usuario) render(); } });
-dlg.addEventListener('click', (e) => { if (e.target === dlg) fechar(); });
+// Só fecha se o toque começou e terminou fora (soltar um pino do mapa fora da folha não fecha).
+let tocouFora = false;
+dlg.addEventListener('pointerdown', (e) => { tocouFora = e.target === dlg; });
+dlg.addEventListener('click', (e) => { if (e.target === dlg && tocouFora) fechar(); });
 function confirmar(titulo, texto, rotulo = 'Confirmar') {
   return new Promise((ok) => {
     abrir(`<h2>${esc(titulo)}</h2><p class="mudo">${esc(texto)}</p>
@@ -1144,7 +1149,7 @@ function formCalculo() {
   const daqui = new Date(Date.now() + 30 * 60000);
   const chave = (nome, t, sub, on) => `<label class="chave"><span>${t}<small class="fraco" style="display:block">${sub}</small></span><input type="checkbox" name="${nome}" ${on ? 'checked' : ''}></label>`;
   abrir(`<form class="pilha calc" novalidate><div class="calc-topo"><img class="marca-calc" src="assets/tarifometro.svg" width="46" height="46" alt=""><div><h2>Tarifômetro</h2><small class="fraco">quanto cobrar na corrida particular</small></div></div>
-    ${campo('Origem (onde o passageiro embarca)', `<div class="com-botao"><input name="origem" list="calc-lugares" autocomplete="off" maxlength="150" placeholder="rua e número, cidade"><button type="button" class="btn" id="calc-gps" aria-label="Usar onde estou como origem">${I.pino}</button></div>`)}
+    ${campo('Origem (onde o passageiro embarca)', `<div class="com-botao"><input name="origem" list="calc-lugares" autocomplete="off" maxlength="150" placeholder="endereço, lugar ou coordenada"><button type="button" class="btn" id="calc-gps" aria-label="Usar onde estou como origem">${I.pino}</button></div>`)}
     <select id="achou-origem" aria-label="Endereço encontrado da origem" hidden></select>
     <div id="calc-paradas"></div>
     <datalist id="calc-lugares">${lugares.map((l) => `<option value="${esc(l)}"></option>`).join('')}</datalist>
@@ -1152,6 +1157,8 @@ function formCalculo() {
     ${selVeiculo(veiculoPadrao())}
     <button type="button" class="btn largo" id="calc-rota">${I.pino} Buscar km e tempo</button>
     <div class="dica" id="calc-dica" aria-live="polite"></div>
+    <div id="calc-mapa" class="mapa" role="region" aria-label="Mapa da rota" hidden></div>
+    <div id="calc-caminhos" hidden></div>
     <div class="dica" id="calc-ped" aria-live="polite"></div>
     <div class="grade-2">${campo('Km da corrida', '<input name="km" inputmode="decimal">')}${campo('Minutos (com trânsito)', '<input name="minutos" inputmode="numeric">')}</div>
     ${chave('idavolta', 'Ida e volta com o passageiro', 'dobra os km e busca o tempo da volta')}
@@ -1176,10 +1183,34 @@ function formCalculo() {
     const f = $('form', d), dica = $('#calc-dica', d), res = $('#calc-res', d);
     // Cada lugar: { campo, achado (lista de endereços), rotulo, ponto: { texto, lugares: [...], i } }
     const origem = { campo: f.origem, achado: $('#achou-origem', d), rotulo: 'Origem', ponto: null };
-    const paradas = criaParadas($('#calc-paradas', d), { lista: 'calc-lugares', tamanho: 150, dica: 'rua e número, cidade ou lugar', achados: true,
+    const paradas = criaParadas($('#calc-paradas', d), { lista: 'calc-lugares', tamanho: 150, dica: 'endereço, lugar ou coordenada', achados: true,
       aoMudar: (tipo, l) => { if (tipo === 'pronto') return; if (tipo === 'texto') limpaPonto(l); esqueceRota(); } });
     const lugaresDaRota = () => [origem, ...paradas.linhas()];
-    let rota = null;    // { trechos, ida, volta } da última busca
+    let rota = null;    // { pontos, trechos, ida, volta } da última busca
+    const mapa = criaMapa($('#calc-mapa', d), {
+      aoMover: (i, p) => {
+        const l = lugaresDaRota()[i]; if (!l) return;
+        const lugares = [...(l.ponto?.lugares || []).filter((x) => !x.marcado), { nome: nomeDoPonto(p), ...p, marcado: true }];
+        l.ponto = { texto: l.campo.value.trim(), lugares, i: lugares.length - 1 }; buscaRota();
+      },
+      aoEscolher: (i, k) => escolheCaminho(i, k),
+    });
+    const somaIda = (ts) => { const s = (k) => ts.reduce((n, t) => n + (t[k] ?? t.minutos), 0); return { km: s('km'), minutos: s('minutos'), livre: s('livre'), previsto: ts.every((t) => t.previsto) }; };
+    const escolheCaminho = (i, k) => {
+      const t = rota?.trechos[i], o = t?.opcoes[k]; if (!o) return;
+      rota.trechos[i] = { ...o, opcoes: t.opcoes }; rota.ida = somaIda(rota.trechos);
+      ['km', 'minutos', 'pedagio'].forEach((n) => delete f[n].dataset.mao);
+      aplicaRota(); mostra(); desenhaRota();
+    };
+    const desenhaRota = () => {
+      const cx = $('#calc-caminhos', d), n = rota.trechos.length;
+      mapa.desenha(rota.pontos.map((p, i) => ({ ...p, rotulo: lugaresDaRota()[i]?.rotulo || '' })), rota.trechos).catch(() => {});
+      const grupos = rota.trechos.map((t, i) => (t.opcoes?.length > 1 ? `<div class="campo"><span class="rot-campo">Caminho${n > 1 ? ` do trecho ${i + 1}` : ''}</span><div class="chips">${t.opcoes.map((o, k) =>
+        `<label><input type="radio" name="cam_${i}" value="${k}" ${o.linha === t.linha ? 'checked' : ''}><span>${R.dec(o.km, 1)} km · ${Math.round(o.minutos)} min</span></label>`).join('')}</div></div>` : '')).join('');
+      cx.innerHTML = `<p class="dica">Confira os pinos: A é a origem e B é o destino final. Se um estiver errado, arraste para o lugar certo.${matchMedia('(pointer: coarse)').matches ? ' Use dois dedos para mover o mapa.' : ''} <a href="${esc(linkGoogle(rota.pontos))}" target="_blank" rel="noopener">Comparar no Google Maps</a></p>${grupos}`;
+      cx.querySelectorAll('input').forEach((e) => { e.onchange = () => escolheCaminho(+e.name.slice(4), +e.value); });
+      cx.hidden = false;
+    };
     let base = null, erroBase = '', ultimo = null, buscando = 0;
     f.onsubmit = (ev) => { ev.preventDefault(); $('#calc-rota', d).click(); };
     $('#cancelar', d).onclick = fechar;
@@ -1251,7 +1282,7 @@ function formCalculo() {
       poe('minutos', Math.round(ida + (iv ? rota.minVolta : 0)));
       const extra = Math.round(ida - (rota.ida.livre ?? ida));
       dica.textContent = `Ida${n > 1 ? ` com ${n - 1} ${n === 2 ? 'parada' : 'paradas'}` : ''}: ${R.dec(rota.ida.km, 1)} km em ${Math.round(ida)} min${extra > 0 ? ` (${extra} min de trânsito)` : ', sem trânsito a mais'}. `
-        + (rota.ida.previsto ? 'Trânsito previsto pela TomTom para essa hora.' : 'Trânsito estimado pelas suas corridas nesse horário.') + ' Confira se os endereços acima estão certos.' + (n > 1 ? ' Tempo parado nas paradas: some em Espera.' : '');
+        + (rota.ida.previsto ? 'Trânsito previsto pela TomTom para essa hora.' : 'Trânsito estimado pelas suas corridas nesse horário.') + (n > 1 ? ' Tempo parado nas paradas: some em Espera.' : '');
       aplicaPedagio();
     };
     // Pedágios da rota: entram sozinhos no preço. Se a pessoa digitar outro valor, vale o dela.
@@ -1284,15 +1315,15 @@ function formCalculo() {
         const fim = new Date(ini.getTime() + (ida.minutos + esperaMin()) * 60000);
         const volta = await D.buscarRota(ps.at(-1), ps[0], fim.toISOString());  // do destino final direto para a origem
         if (vez !== buscando) return;
-        rota = { trechos, ida, volta }; ['km', 'minutos', 'pedagio'].forEach((n) => delete f[n].dataset.mao);
-        aplicaRota(); mostra();
+        rota = { pontos: ps, trechos, ida, volta }; ['km', 'minutos', 'pedagio'].forEach((n) => delete f[n].dataset.mao);
+        aplicaRota(); mostra(); desenhaRota();
       } catch (e) { if (vez === buscando) dica.textContent = e.message; }
       finally { if (vez === buscando) bt.disabled = false; }
     };
     // Endereço ou horário mudou: a rota antiga não vale mais.
     const esqueceRota = () => {
       if (!rota && !buscando) return;
-      buscando++; rota = null; $('#calc-rota', d).disabled = false;
+      buscando++; rota = null; $('#calc-rota', d).disabled = false; mapa.some(); $('#calc-caminhos', d).hidden = true;
       ['km', 'minutos'].forEach((n) => { if (!f[n].dataset.mao) f[n].value = ''; });
       dica.textContent = 'Toque em "Buscar km e tempo" para atualizar.'; aplicaPedagio(); mostra();
     };
