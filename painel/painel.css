@@ -1,6 +1,6 @@
 /* Base do painel (o que o painel antigo recebia pronto do claude.ai). */
 :root { color-scheme: dark; }
-html, body { margin: 0; background: #0a0d24; }
+html, body { margin: 0; background: #0b0a14; }
 body { -webkit-text-size-adjust: 100%; }
 #dash-root {
   --font-anthropic-sans: "Outfit", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;

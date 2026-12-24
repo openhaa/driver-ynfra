@@ -1,4 +1,4 @@
-# Driver (driver.ynfra.pro)
+# dryver (driver.ynfra.pro)
 
 Site para lançar pelo celular, na hora: abastecimentos, despesas do carro e corridas da 99 e particulares.
 Mesmo modelo do site de horas: arquivos estáticos no GitHub Pages, dados no Supabase, instalável no iPhone.

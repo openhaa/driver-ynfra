@@ -142,7 +142,7 @@ function todosItens() {
 function casca(conteudo) {
   const email = E.usuario?.email || '';
   app.innerHTML = `<main class="principal">
-      <header class="topo"><div class="marca"><img src="assets/marca.png" alt=""><h1 class="wordmark"><img src="assets/wordmark.png" alt="driver"><small>CONTROLE DE ABASTECIMENTO</small></h1></div><div class="topo-dir"><div class="usuario">${D.modoLocal ? '<span class="selo">modo local</span>' : esc(email)}</div><button class="tema-bt" id="tema-bt" aria-label="${temaClaro() ? 'Usar tema escuro' : 'Usar tema claro (sol forte)'}">${temaClaro() ? I.lua : I.sol}</button></div></header>
+      <header class="topo"><div class="marca"><img src="assets/marca.png" alt=""><h1 class="wordmark"><img src="assets/wordmark.png" alt="dryver"><small>CONTROLE DE ABASTECIMENTO</small></h1></div><div class="topo-dir"><div class="usuario">${D.modoLocal ? '<span class="selo">modo local</span>' : esc(email)}</div><button class="tema-bt" id="tema-bt" aria-label="${temaClaro() ? 'Usar tema escuro' : 'Usar tema claro (sol forte)'}">${temaClaro() ? I.lua : I.sol}</button></div></header>
       ${conteudo}
     </main>
     <button class="fab" id="fab" aria-label="Novo lançamento">${I.mais}</button>
@@ -431,7 +431,7 @@ function telaAjustes() {
       ${D.modoLocal ? '' : '<div class="grade-2"><button class="btn" id="trocar-senha">Trocar senha</button><button class="btn perigo" id="sair">Sair</button></div>'}
     </section>
     <section class="cartao"><h2>Instalar no iPhone</h2>
-      <p class="mudo">No Safari, toque em Compartilhar e depois em <b>Adicionar à Tela de Início</b>. O Driver abre como um app, em tela cheia.</p>
+      <p class="mudo">No Safari, toque em Compartilhar e depois em <b>Adicionar à Tela de Início</b>. O dryver abre como um app, em tela cheia.</p>
     </section>`);
   $('#novo-veiculo').onclick = () => formVeiculo();
   app.querySelectorAll('[data-v]').forEach((li) => { li.onclick = () => formVeiculo(E.veiculos.find((v) => v.id === li.dataset.v)); });
@@ -1632,7 +1632,7 @@ function formSenha() {
 // ---------- login e início ----------
 function telaLogin(msg = '') {
   app.innerHTML = `<div class="login"><form class="cartao pilha" id="login">
-      <img src="assets/marca.png" alt=""><h1 class="wordmark"><img src="assets/wordmark.png" alt="driver"><small>CONTROLE DE ABASTECIMENTO</small></h1>
+      <img src="assets/marca.png" alt=""><h1 class="wordmark"><img src="assets/wordmark.png" alt="dryver"><small>CONTROLE DE ABASTECIMENTO</small></h1>
       ${msg ? `<div class="faixa">${esc(msg)}</div>` : ''}
       ${campo('E-mail', '<input type="email" name="email" autocomplete="username" required>')}
       ${campo('Senha', '<input type="password" name="senha" autocomplete="current-password" required>')}
