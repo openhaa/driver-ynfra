@@ -27,11 +27,18 @@ export function lePonto(texto) {
 }
 export const nomeDoPonto = (p) => `Ponto no mapa (${p.lat.toFixed(5)}, ${p.lng.toFixed(5)})`;
 
+// "Rodocenter, Av. X, Itu": o resultado que tem o nome digitado antes da vírgula vem antes de um ponto qualquer da avenida.
+const simples = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+export function poeNomeAntes(q, lugares) {
+  const nome = simples(q.split(/,| - /)[0]).trim(), tem = (l) => simples(l.nome).includes(nome);
+  return q.trim().length > nome.length && nome.length > 3 && lugares.length ? [...lugares.filter(tem), ...lugares.filter((l) => !tem(l))] : lugares;
+}
+
 // Escolhe entre os caminhos: o mais rápido, a não ser que outro mais curto custe pouco tempo a mais
-// (até 1 min por km poupado, e no máximo 3 min ou 10% do tempo). Evita dobrar os km para ganhar 1 minuto.
+// (até 1 min por km poupado, e no máximo 3 min ou 5% do tempo). Evita dobrar os km para ganhar 1 minuto.
 export function escolheRota(rotas) {
   const rapida = rotas.reduce((a, b) => (b.minutos < a.minutos ? b : a));
-  const boa = rotas.filter((r) => { const a = r.minutos - rapida.minutos; return r === rapida || (a <= rapida.km - r.km && a <= Math.max(3, rapida.minutos * 0.1)); })
+  const boa = rotas.filter((r) => { const a = r.minutos - rapida.minutos; return r === rapida || (a <= rapida.km - r.km && a <= Math.max(3, rapida.minutos * 0.05)); })
     .reduce((a, b) => (b.km < a.km ? b : a));
   const opcoes = [boa];
   for (const r of rotas) if (!opcoes.some((o) => Math.abs(o.km - r.km) < 0.5 && Math.abs(o.minutos - r.minutos) < 3)) opcoes.push(r);
@@ -55,7 +62,7 @@ export function criaRota(sb) {
     if (p) return [{ nome: nomeDoPonto(p), ...p }];
     if (/^https?:/i.test(q.trim())) throw new Error('Não consigo abrir esse link. No Google Maps, segure o dedo no lugar e copie os números da coordenada.');
     const t = await funcaoRota({ tipo: 'lugares', q, perto });
-    if (t?.lugares?.length) return t.lugares;
+    if (t?.lugares?.length) return poeNomeAntes(q, t.lugares);
     const d = 0.8, viewbox = perto ? `&viewbox=${perto.lng - d},${perto.lat + d},${perto.lng + d},${perto.lat - d}` : '';
     let r;
     try { r = await comPrazo(fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&countrycodes=br&accept-language=pt-BR${viewbox}&q=${encodeURIComponent(q)}`), 9000); }
