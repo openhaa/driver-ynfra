@@ -439,7 +439,7 @@ async function pastaDosPrints() {
   if (p) return (await K.liberaPasta(p).catch(() => false)) ? p : null;
   return new Promise((ok) => {
     let r = null;
-    abrir(`<h2>Prints da 99</h2><p>Escolha a pasta onde ficam os prints (<b>Uber › 99 › prints</b>). O dryver só lê as imagens dela, e só pergunta desta vez.</p>
+    abrir(`<h2>Prints da 99</h2><p>Escolha a pasta onde ficam os prints (<b>Dryver › 99 › prints</b>). O dryver só lê as imagens dela, e só pergunta desta vez.</p>
       <div class="acoes"><button class="btn fantasma" id="x">Agora não</button><button class="btn primario" id="p">Escolher pasta</button></div>`, (d) => {
       $('#x', d).onclick = fechar;
       $('#p', d).onclick = async () => { try { r = await K.escolhePasta(); fechar(); } catch (e) { if (e.name !== 'AbortError') aviso('O Chrome não abriu essa pasta: ' + e.message, true); } };
