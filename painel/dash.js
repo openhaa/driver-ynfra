@@ -1,4 +1,4 @@
-// Motor do painel em driver.ynfra.pro/painel.
+// Motor do painel em dryver.ynfra.pro/painel.
 // Faz o papel do "dash" do painel antigo (claude.ai): datasets, cálculos, desenhos e filtros,
 // lendo do Supabase (tabela painel_dados + tabelas do site) e gravando lá.
 (function () {

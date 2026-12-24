@@ -1,4 +1,4 @@
--- Banco do controlador driver.ynfra.pro (Supabase / Postgres).
+-- Banco do controlador dryver.ynfra.pro (Supabase / Postgres).
 -- Rodar uma vez no SQL Editor do Supabase. Depois rode dados-iniciais.sql.
 
 create extension if not exists pgcrypto;

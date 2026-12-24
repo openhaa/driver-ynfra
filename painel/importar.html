@@ -30,7 +30,7 @@
   const cfg = window.CONFIG_SITE;
   const sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, lock: async (_n, _t, fn) => fn() } });
   const { data: s } = await sb.auth.getSession();
-  if (!s.session) return log('Entre no site primeiro (driver.ynfra.pro) e tente de novo.');
+  if (!s.session) return log('Entre no site primeiro (dryver.ynfra.pro) e tente de novo.');
   try {
     const bin = Uint8Array.from(atob(decodeURIComponent(pacote)), (c) => c.charCodeAt(0));
     const txt = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
