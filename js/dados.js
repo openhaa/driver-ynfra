@@ -54,8 +54,37 @@ export async function trocarSenha(nova) {
 export function aoMudarSessao(fn) { if (sb) sb.auth.onAuthStateChange((ev, s) => fn(ev, s)); }
 
 const hhmm = (t) => (t ? String(t).slice(0, 5) : null);
+// Lugares salvos com nome e orçamentos guardados: linhas de painel_dados, uma coleção para cada.
+let caderno = { lugares: [], orcamentos: [] };
+async function lerCaderno() {
+  let linhas;
+  if (modoLocal) linhas = lerLocal().painel_dados || [];
+  else {
+    const { data, error } = await comPrazo(sb.from('painel_dados').select('colecao,id,dados').in('colecao', ['lugar', 'orcamento']));
+    if (error) throw traduz(error);
+    linhas = data;
+  }
+  const de = (c) => linhas.filter((x) => x.colecao === c).map((x) => ({ ...x.dados, id: x.id }));
+  caderno = { lugares: de('lugar').sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')), orcamentos: de('orcamento') };
+  return caderno;
+}
+// colecao: 'lugar' ou 'orcamento'. Sem id, cria.
+export async function guardar(colecao, registro) {
+  const { id = novoId(), ...dados } = registro;
+  await salvarLinha(colecao, id, dados);
+  const k = colecao === 'lugar' ? 'lugares' : 'orcamentos', novo = { ...dados, id };
+  caderno[k] = caderno[k].filter((x) => x.id !== id).concat(novo);
+  return novo;
+}
+export async function tirar(colecao, id) {
+  if (modoLocal) { const d = lerLocal(); d.painel_dados = (d.painel_dados || []).filter((x) => !(x.colecao === colecao && x.id === id)); gravarLocal(d); return; }
+  const { error } = await comPrazo(sb.from('painel_dados').delete().eq('colecao', colecao).eq('id', id));
+  if (error) throw traduz(error);
+}
+export const lugaresSalvos = () => caderno.lugares;
+
 export async function carregarTudo() {
-  if (modoLocal) return { ...lerLocal(), postosAtivo: true, jornadasAtivo: true };
+  if (modoLocal) return { ...lerLocal(), ...await lerCaderno(), postosAtivo: true, jornadasAtivo: true };
   const rs = await comPrazo(Promise.all([
     sb.from('veiculos').select('*').order('nome'),
     sb.from('abastecimentos').select('*').order('data').order('odometro'),
@@ -65,14 +94,15 @@ export async function carregarTudo() {
   for (const r of rs) if (r.error) throw traduz(r.error);
   const [v, a, d, c] = rs.map((r) => r.data);
   // Cadastro de postos (banco/004). Enquanto o SQL não roda, o site funciona sem ele.
-  const [p, j, coleta, aConfirmar] = await Promise.all([
+  const [p, j, coleta, aConfirmar, cad] = await Promise.all([
     comPrazo(sb.from('postos').select('*').order('nome')).catch((e) => ({ error: e })),
     comPrazo(sb.from('jornadas').select('*').order('inicio')).catch((e) => ({ error: e })),  // banco/005
     lerColeta().catch(() => null),
     lerColetadas().then((l) => l.filter((x) => x.a_confirmar)).catch(() => []),
+    lerCaderno().catch(() => caderno),  // falhou: fica com o que já estava lido
   ]);
   return {
-    coleta, aConfirmar,
+    coleta, aConfirmar, ...cad,
     jornadas: j.error ? [] : j.data, jornadasAtivo: !j.error,
     postos: p.error ? [] : p.data, postosAtivo: !p.error,
     veiculos: v,
@@ -231,10 +261,11 @@ export async function carregarPainel() {
   return data;
 }
 // Guarda um ajuste (documento) em painel_dados: vale para todos os aparelhos.
-export async function salvarDoc(id, dados) {
-  const linha = { colecao: 'doc', id, dados };
-  if (modoLocal) { const d = lerLocal(); d.painel_dados = (d.painel_dados || []).filter((x) => !(x.colecao === 'doc' && x.id === id)).concat(linha); gravarLocal(d); return; }
+export const salvarDoc = (id, dados) => salvarLinha('doc', id, dados);
+async function salvarLinha(colecao, id, dados) {
+  const linha = { colecao, id, dados };
+  if (modoLocal) { const d = lerLocal(); d.painel_dados = (d.painel_dados || []).filter((x) => !(x.colecao === colecao && x.id === id)).concat(linha); gravarLocal(d); return; }
   const { error } = await comPrazo(sb.from('painel_dados').upsert({ ...linha, atualizado_em: new Date().toISOString() }, { onConflict: 'colecao,id' }));
   if (error) throw traduz(error);
 }
-export const { buscarLugares, buscarRota, acharLugar, buscarTrechos } = criaRota(modoLocal ? null : sb);
+export const { buscarLugares, buscarRota, acharLugar, buscarTrechos } = criaRota(modoLocal ? null : sb, lugaresSalvos);

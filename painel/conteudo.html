@@ -1309,7 +1309,7 @@
   const opts=(name,src)=>dash.draw(name,(sel)=>{const d=dash.data(src);const cur=sel.value;const vals=d.status==='ok'?d.data.filter(v=>v.ativo!=='nao').map(v=>v.nome):[];sel.replaceChildren(...vals.map(v=>new Option(v,v)));if(cur&&vals.includes(cur))sel.value=cur;});
   opts('cp-veic','veiculos');opts('cp-mot','motoristas');
   dash.draw('cp-clientes',(dl)=>{const d=dash.data('corridas_manuais');dl.replaceChildren(...(d.status==='ok'?[...new Set(d.data.map(r=>r.cliente).filter(Boolean))].sort():[]).map(c=>{const o=document.createElement('option');o.value=c;return o;}));});
-  dash.draw('cp-lugares',(dl)=>{const d=dash.data('corridas_manuais');dl.replaceChildren(...(d.status==='ok'?[...new Set(d.data.flatMap(r=>[r.origem,...(r.paradas||[]),r.destino]).filter(Boolean))].sort():[]).map(c=>{const o=document.createElement('option');o.value=c;return o;}));});
+  dash.draw('cp-lugares',(dl)=>{const d=dash.data('corridas_manuais');dl.replaceChildren(...(d.status==='ok'?[...new Set([...window.painelLugares().map(l=>l.nome).sort(),...d.data.flatMap(r=>[r.origem,...(r.paradas||[]),r.destino]).filter(Boolean).sort()])]:[]).map(c=>{const o=document.createElement('option');o.value=c;return o;}));});
   dash.draw('t-cpart',(tb)=>{const d=dash.data('corridas_manuais');tb.replaceChildren();if(d.status==='loading')return;if(d.status!=='ok'){const td=tb.insertRow().insertCell();td.colSpan=11;td.className='fail';td.textContent='Esta tabela não carregou.';return;}
     const rs=d.data.slice().sort((a,b)=>(b.data+b.inicio)<(a.data+a.inicio)?-1:1);if(!rs.length){const td=tb.insertRow().insertCell();td.colSpan=11;td.className='note';td.textContent='Nenhuma corrida lançada ainda.';return;}
     rs.forEach(r=>{const tr=tb.insertRow();let dur=minDe(r.fim)-minDe(r.inicio);if(dur<0)dur+=1440;
@@ -1318,7 +1318,7 @@
   const form=document.getElementById('cp-form');if(!form)return;
   const hoje=()=>{const d=new Date();return new Date(d.getTime()-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);};
   const el=k=>form.querySelector('#cp-'+k);
-  let par=null;const carregaPar=Promise.all(['paradas','rota','calculo','mapa'].map(m=>import(`../js/${m}.js`))).then(([m,ro,ca,ma])=>{par={...m,...m.criaParadas(form.querySelector('#cp-paradas'),{lista:'cp-lugares',dica:'endereço, lugar ou coordenada',achados:true,aoMudar:(t,l)=>mudouLugar(t,l)}),rota:ro.criaRota(window.painelSb),ca};mapa=ma.criaConferencia(form.querySelector('#cp-mapa'),{lugares:()=>[orig,...par.linhas()],aoMoverPino:estima,aoPedir:estima,aoTrocarCaminho:aplicaRota});}).catch(e=>console.error(e));
+  let par=null;const carregaPar=Promise.all(['paradas','rota','calculo','mapa'].map(m=>import(`../js/${m}.js`))).then(([m,ro,ca,ma])=>{par={...m,...m.criaParadas(form.querySelector('#cp-paradas'),{lista:'cp-lugares',dica:'endereço, lugar ou coordenada',achados:true,aoMudar:(t,l)=>mudouLugar(t,l)}),rota:ro.criaRota(window.painelSb,window.painelLugares),ca};mapa=ma.criaConferencia(form.querySelector('#cp-mapa'),{lugares:()=>[orig,...par.linhas()],aoMoverPino:estima,aoPedir:estima,aoTrocarCaminho:aplicaRota,salvos:window.painelLugares,aoSalvar:window.painelSalvaLugar});}).catch(e=>console.error(e));
   // Estimativa pela rota: só preenche o que estiver vazio ou já for estimado (data-auto).
   let vezRota=0,mapa=null;const orig={campo:form.querySelector('#cp-ori'),achado:form.querySelector('#cp-achou'),rotulo:'Origem',ponto:null};
   const dicaRota=t=>{const p=form.querySelector('#cp-rota');p.textContent=t;p.hidden=!t;};
