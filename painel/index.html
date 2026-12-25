@@ -659,9 +659,10 @@
       <label for="cp-ped">Pedágio (gasto, R$)<input id="cp-ped" name="pedagio" type="number" min="0" step="0.01"></label>
       <label for="cp-pag">Pagamento<select id="cp-pag" name="pagamento"><option>Pix</option><option>Dinheiro</option><option>Cartão</option><option>Fiado</option></select></label>
       <label for="cp-app">Tipo<select id="cp-app" name="app"><option>Particular</option><option>LalaMove</option><option>99</option><option>Outro</option></select></label>
-      <label for="cp-ori" class="full">Origem<input id="cp-ori" name="origem" maxlength="120" list="cp-lugares" placeholder="rua e número, cidade ou lugar"><select id="cp-achou" hidden></select></label>
+      <label for="cp-ori" class="full">Origem<input id="cp-ori" name="origem" maxlength="120" list="cp-lugares" placeholder="endereço, lugar ou coordenada"><select id="cp-achou" hidden></select></label>
       <div class="full" id="cp-paradas"></div>
       <p class="note full" id="cp-rota" aria-live="polite" hidden></p>
+      <div class="full" id="cp-mapa"></div>
       <datalist id="cp-lugares" data-draw="cp-lugares" data-source="corridas_manuais"></datalist>
       <label for="cp-cli">Cliente<input id="cp-cli" name="cliente" maxlength="80" list="cp-clientes"></label>
       <datalist id="cp-clientes" data-draw="cp-clientes" data-source="corridas_manuais"></datalist>
@@ -1338,21 +1339,23 @@
   const form=document.getElementById('cp-form');if(!form)return;
   const hoje=()=>{const d=new Date();return new Date(d.getTime()-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);};
   const el=k=>form.querySelector('#cp-'+k);
-  let par=null;const carregaPar=Promise.all(['paradas','rota','calculo'].map(m=>import(`../js/${m}.js`))).then(([m,ro,ca])=>{par={...m,...m.criaParadas(form.querySelector('#cp-paradas'),{lista:'cp-lugares',dica:'rua e número, cidade ou lugar',achados:true,aoMudar:(t,l)=>mudouLugar(t,l)}),rota:ro.criaRota(window.painelSb),ca};}).catch(e=>console.error(e));
+  let par=null;const carregaPar=Promise.all(['paradas','rota','calculo','mapa'].map(m=>import(`../js/${m}.js`))).then(([m,ro,ca,ma])=>{par={...m,...m.criaParadas(form.querySelector('#cp-paradas'),{lista:'cp-lugares',dica:'endereço, lugar ou coordenada',achados:true,aoMudar:(t,l)=>mudouLugar(t,l)}),rota:ro.criaRota(window.painelSb),ca};mapa=ma.criaConferencia(form.querySelector('#cp-mapa'),{lugares:()=>[orig,...par.linhas()],aoMoverPino:estima,aoPedir:estima,aoTrocarCaminho:aplicaRota});}).catch(e=>console.error(e));
   // Estimativa pela rota: só preenche o que estiver vazio ou já for estimado (data-auto).
-  let vezRota=0;const orig={campo:form.querySelector('#cp-ori'),achado:form.querySelector('#cp-achou'),rotulo:'Origem',ponto:null};
+  let vezRota=0,mapa=null;const orig={campo:form.querySelector('#cp-ori'),achado:form.querySelector('#cp-achou'),rotulo:'Origem',ponto:null};
   const dicaRota=t=>{const p=form.querySelector('#cp-rota');p.textContent=t;p.hidden=!t;};
   const livre=k=>!el(k).value||el(k).dataset.auto==='1';const auto=(k,v)=>{el(k).value=v;el(k).dataset.auto=v===''?'':'1';};
-  const semRota=()=>{vezRota++;dicaRota('');['km','min','fim'].forEach(k=>{if(el(k).dataset.auto==='1')auto(k,'');});if(el('min').value&&!el('fim').value)tempo('min');};
+  const semRota=()=>{vezRota++;dicaRota('');mapa?.some();['km','min','fim'].forEach(k=>{if(el(k).dataset.auto==='1')auto(k,'');});if(el('min').value&&!el('fim').value)tempo('min');};
   const zeraLugares=()=>{semRota();orig.ponto=null;orig.achado.hidden=true;};
   async function estima(){const vez=++vezRota;if(!par)return;const ls=[orig,...par.linhas()];if(ls.some(l=>!l.campo.value.trim()))return;dicaRota('Estimando km e tempo…');
     try{const ps=[];for(const l of ls){ps.push(await par.rota.acharLugar(l,estima));if(vez!==vezRota)return;}
       const dia=el('data').value||hoje(),hora=el('ini').value||'12:00';const r=await par.rota.buscarTrechos(ps,new Date(`${dia}T${hora}`),()=>vez===vezRota);if(!r)return;
+      const rota={pontos:ps,trechos:r.trechos,ida:r.ida};aplicaRota(rota);mapa.mostra(rota);
+    }catch(e){if(vez===vezRota)dicaRota(e.message);}}
+  function aplicaRota(r){const dia=el('data').value||hoje(),hora=el('ini').value||'12:00';
       const cs=dash.data('corridas');const km=+r.ida.km.toFixed(1),min=Math.round(r.ida.minutos*(r.ida.previsto?1:par.ca.fatorDaHora(cs.status==='ok'?par.ca.fatoresTransito(cs.data):null,dia,hora,km)));
       if(livre('km')&&!(el('kmi').value&&el('kmf').value))auto('km',km);
       if(livre('min')&&livre('fim')){auto('min',min);if(el('ini').value)auto('fim',hhmm(minDe(el('ini').value)+min));}
-      dicaRota(`Estimativa da rota: ${num(km,1)} km em ${min} min. Confira os endereços; km e tempo podem ser alterados.`);
-    }catch(e){if(vez===vezRota)dicaRota(e.message);}}
+      dicaRota(`Estimativa da rota: ${num(km,1)} km em ${min} min. Km e tempo podem ser alterados.`);}
   function mudouLugar(tipo,l){if(tipo==='pronto')return estima();if(tipo==='texto'){l.ponto=null;l.achado.hidden=true;}semRota();if(tipo==='lista')estima();}
   orig.campo.addEventListener('input',()=>mudouLugar('texto',orig));orig.campo.addEventListener('change',()=>setTimeout(estima,300));
   const limpar=()=>{zeraLugares();form.reset();if(par)par.define([]);form.querySelector('#cp-id').value='';form.querySelector('#cp-data').value=hoje();form.querySelector('#cp-salvar').textContent='Salvar corrida';};
@@ -1368,7 +1371,7 @@
   const kmHod=()=>{const a=el('kmi').value,b=el('kmf').value;el('kmf').setCustomValidity(a!==''&&b!==''&&+b<+a?'O km final está menor que o inicial.':'');if(a!==''&&b!==''&&+b>=+a){el('km').value=+(b-a).toFixed(1);el('km').dataset.auto='';}};
   ['kmi','kmf'].forEach(k=>el(k).addEventListener('input',kmHod));
   el('ini').addEventListener('input',()=>el('fim').setCustomValidity(''));['fim','min'].forEach(k=>el(k).addEventListener('input',()=>el('fim').setCustomValidity('')));
-  const preenche=(r,edit)=>{zeraLugares();if(par)par.define(par.destinosDe(r));else carregaPar.then(()=>par&&par.define(par.destinosDe(r)));['data','inicio','fim','km_inicio','km_fim','km','valor','gorjeta','pedagio','pagamento','app','cliente','origem','carro','motorista','obs'].forEach(k=>{const e=form.querySelector(`[name=${k}]`);if(e)e.value=r[k]!=null&&!(k==='pedagio'&&!+r[k])?r[k]:e.tagName==='SELECT'?e.value:'';});
+  const preenche=(r,edit)=>{zeraLugares();const poeLugares=()=>{if(!par)return;par.define(par.destinosDe(r));if(r.origem&&r.destino)mapa.convida();};if(par)poeLugares();else carregaPar.then(poeLugares);['data','inicio','fim','km_inicio','km_fim','km','valor','gorjeta','pedagio','pagamento','app','cliente','origem','carro','motorista','obs'].forEach(k=>{const e=form.querySelector(`[name=${k}]`);if(e)e.value=r[k]!=null&&!(k==='pedagio'&&!+r[k])?r[k]:e.tagName==='SELECT'?e.value:'';});
     form.querySelector('#cp-id').value=edit?r.id:'';if(!edit){form.querySelector('#cp-data').value=hoje();['ini','fim','min','kmi','kmf'].forEach(k=>{form.querySelector('#cp-'+k).value='';});}
     else tempo('');
     form.querySelector('#cp-salvar').textContent=edit?'Salvar alteração':'Salvar corrida';form.scrollIntoView({behavior:'smooth',block:'center'});form.querySelector(edit?'#cp-valor':'#cp-ini').focus();};

@@ -1,9 +1,12 @@
 // Mapa da rota (Leaflet + OpenStreetMap): mostra onde cada endereço caiu e o caminho calculado.
+// Usado no Tarifômetro, no lançamento de corrida e no painel.
+import { nomeDoPonto } from './rota.js';
+const url = (a) => new URL('../' + a, import.meta.url).href;  // o painel fica em outra pasta
+const estilo = (a) => { if (!document.querySelector(`link[href="${url(a)}"]`)) document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: url(a) })); };
 let carregando = null;
 const carrega = () => (carregando ||= new Promise((ok, erro) => {
-  const css = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: 'vendor/leaflet/leaflet.css' });
-  const js = Object.assign(document.createElement('script'), { src: 'vendor/leaflet/leaflet.js', onload: () => ok(window.L), onerror: () => { carregando = null; erro(new Error('O mapa não abriu.')); } });
-  document.head.append(css, js);
+  estilo('vendor/leaflet/leaflet.css');
+  document.head.append(Object.assign(document.createElement('script'), { src: url('vendor/leaflet/leaflet.js'), onload: () => ok(window.L), onerror: () => { carregando = null; erro(new Error('O mapa não abriu.')); } }));
 }));
 
 // Link para comparar a mesma rota no Google Maps.
@@ -13,7 +16,7 @@ export function linkGoogle(pontos) {
 }
 
 // aoMover(i, { lat, lng }): a pessoa arrastou o pino i. aoEscolher(trecho, opcao): tocou em outro caminho.
-export function criaMapa(caixa, { aoMover, aoEscolher }) {
+function criaMapa(caixa, { aoMover, aoEscolher }) {
   let mapa = null, camada = null, vez = 0;
   async function desenha(pontos, trechos) {
     const v = ++vez, L = await carrega();
@@ -41,8 +44,55 @@ export function criaMapa(caixa, { aoMover, aoEscolher }) {
       m.addTo(camada);
     });
     mapa.invalidateSize();
-    mapa.fitBounds(camada.getBounds(), { paddingTopLeft: [28, 46], paddingBottomRight: [28, 28], maxZoom: 16, animate: false });
+    mapa.fitBounds(camada.getBounds(), { paddingTopLeft: [56, 46], paddingBottomRight: [28, 28], maxZoom: 16, animate: false });
   }
   const some = () => { vez++; caixa.hidden = true; };
   return { desenha, some };
+}
+
+export function somaTrechos(ts) {
+  const s = (k) => ts.reduce((n, t) => n + (t[k] ?? t.minutos), 0);
+  return { km: s('km'), minutos: s('minutos'), livre: s('livre'), previsto: ts.every((t) => t.previsto) };
+}
+
+// Mapa + escolha do caminho, dentro de raiz (um <div> vazio).
+// lugares() = [{ campo, rotulo, ponto }] na ordem da rota. aoMoverPino(): um lugar mudou, busque a rota de novo.
+// aoTrocarCaminho(rota): rota.trechos e rota.ida já vêm com o caminho escolhido. aoPedir(): tocou em "Ver a rota no mapa".
+let serie = 0;
+export function criaConferencia(raiz, { lugares, aoMoverPino, aoTrocarCaminho, aoPedir }) {
+  estilo('mapa.css');
+  const id = 'cam' + ++serie;
+  raiz.classList.add('confere');
+  raiz.innerHTML = '<button type="button" class="confere-ver" hidden>Ver a rota no mapa</button><div class="mapa" role="region" aria-label="Mapa da rota" hidden></div><div class="confere-c" hidden></div>';
+  const [ver, caixa, cam] = raiz.children;
+  let rota = null;
+  ver.onclick = () => { ver.hidden = true; aoPedir?.(); };
+  const mapa = criaMapa(caixa, {
+    aoMover: (i, p) => {
+      const l = lugares()[i]; if (!l) return;
+      const ls = [...(l.ponto?.lugares || []).filter((x) => !x.marcado), { nome: nomeDoPonto(p), ...p, marcado: true }];
+      l.ponto = { texto: l.campo.value.trim(), lugares: ls, i: ls.length - 1 }; aoMoverPino();
+    },
+    aoEscolher: (i, k) => escolhe(i, k),
+  });
+  function escolhe(i, k) {
+    const t = rota?.trechos[i], o = t?.opcoes[k]; if (!o) return;
+    rota.trechos[i] = { ...o, opcoes: t.opcoes }; rota.ida = somaTrechos(rota.trechos);
+    aoTrocarCaminho(rota); mostra(rota);
+  }
+  // r = { pontos, trechos, ida }
+  function mostra(r) {
+    rota = r; ver.hidden = true;
+    const n = r.trechos.length, ls = lugares(), dedo = matchMedia('(pointer: coarse)').matches;
+    mapa.desenha(r.pontos.map((p, i) => ({ ...p, rotulo: ls[i]?.rotulo || '' })), r.trechos).catch(() => {});
+    cam.innerHTML = `<p>Confira os pinos: A é a origem e B é o destino final. Se um estiver errado, arraste para o lugar certo.${dedo ? ' Use dois dedos para mover o mapa.' : ''} <a target="_blank" rel="noopener">Comparar no Google Maps</a></p>`
+      + r.trechos.map((t, i) => (t.opcoes?.length > 1 ? `<fieldset><legend>Caminho${n > 1 ? ` do trecho ${i + 1}` : ''}</legend>${t.opcoes.map((o, k) =>
+        `<label><input type="radio" name="${id}_${i}" value="${k}" ${o.linha === t.linha ? 'checked' : ''}><span>${o.km.toFixed(1).replace('.', ',')} km · ${Math.round(o.minutos)} min</span></label>`).join('')}</fieldset>` : '')).join('');
+    cam.querySelector('a').href = linkGoogle(r.pontos);
+    cam.querySelectorAll('input').forEach((e) => { e.onchange = () => escolhe(+e.name.split('_')[1], +e.value); });
+    cam.hidden = false;
+  }
+  const some = () => { rota = null; mapa.some(); cam.hidden = ver.hidden = true; };
+  const convida = () => { if (!rota) ver.hidden = false; };
+  return { mostra, some, convida };
 }

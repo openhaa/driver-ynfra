@@ -354,11 +354,3 @@ label.btn[aria-disabled=true] { opacity: .5; pointer-events: none; }
 .selo.exc.n-medio { color: var(--alerta); border-color: var(--alerta); }
 .calc-niveis { text-align: center; margin: 10px 0 0; }
 .calc-niveis b { color: var(--texto); }
-
-/* Mapa do Tarifômetro */
-.mapa { height: 300px; border-radius: var(--raio); border: 1px solid var(--borda); overflow: hidden; isolation: isolate; background: #e8e6ef; }
-.mapa[hidden] { display: none; }
-.pino span { position: absolute; left: 0; top: 0; width: 30px; height: 30px; display: grid; place-items: center; background: #5a12c8; color: #fff; border: 2px solid #fff; border-radius: 50% 50% 50% 4px; transform: rotate(-45deg); box-shadow: 0 2px 6px rgba(0, 0, 0, .45); }
-.pino b { transform: rotate(45deg); font-size: 14px; }
-#calc-caminhos a { color: var(--ciano); }
-#calc-caminhos .campo { margin-top: 10px; }

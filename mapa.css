@@ -1,0 +1,16 @@
+/* Mapa da rota e escolha do caminho (js/mapa.js): site e painel. */
+.confere:not(:has(> :not([hidden]))) { display: none; }
+.confere .mapa { height: 300px; border-radius: 16px; border: 1px solid var(--borda, rgba(255, 255, 255, .13)); overflow: hidden; isolation: isolate; background: #e8e6ef; }
+.confere [hidden] { display: none; }
+.pino span { position: absolute; left: 0; top: 0; width: 30px; height: 30px; display: grid; place-items: center; background: #5a12c8; color: #fff; border: 2px solid #fff; border-radius: 50% 50% 50% 4px; transform: rotate(-45deg); box-shadow: 0 2px 6px rgba(0, 0, 0, .45); }
+.pino b { transform: rotate(45deg); font-size: 14px; }
+.confere-c p { margin: 8px 0 0; font-size: .85rem; line-height: 1.45; color: var(--texto-2, #a3abd0); }
+.confere-c a { color: var(--ciano, #00e5ff); }
+.confere-ver { padding: 8px 2px; border: 0; background: none; color: var(--ciano, #00e5ff); font: inherit; font-size: .92rem; font-weight: 600; cursor: pointer; }
+.confere-c fieldset { margin: 10px 0 0; padding: 0; border: 0; display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.confere-c legend { padding: 0; margin-bottom: 6px; font-size: .85rem; color: var(--texto-2, #a3abd0); }
+.confere-c label { cursor: pointer; position: relative; display: block; }
+.confere-c input { position: absolute; opacity: 0; pointer-events: none; width: 1px; height: 1px; min-height: 0; }
+.confere-c label span { display: inline-block; padding: 8px 12px; border-radius: 99px; border: 1px solid var(--borda, rgba(255, 255, 255, .13)); background: var(--fundo-2, #110e22); color: var(--texto-2, #a3abd0); font-size: .88rem; }
+.confere-c input:checked + span { background: var(--destaque, rgba(122, 34, 229, .3)); border-color: var(--azul, #7a22e5); color: var(--texto, #eef1ff); font-weight: 600; }
+.confere-c input:focus-visible + span { box-shadow: 0 0 0 3px rgba(122, 34, 229, .3); }
