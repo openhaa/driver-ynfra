@@ -156,6 +156,13 @@
         gorjeta: nOuNull(r.gorjeta) || 0, pagamento: r.pagamento || null, cliente: r.cliente || null, motorista: r.motorista || null, obs: r.obs || null };
     }],
   };
+  // Lugares salvos com nome (os mesmos do site), usados na corrida particular.
+  window.painelLugares = () => ((bruto && bruto.painel) || []).filter((r) => r.colecao === 'lugar').map((r) => ({ id: r.id, ...r.dados }));
+  window.painelSalvaLugar = async (novo, antigo) => {
+    const id = antigo?.id || crypto.randomUUID(), { id: _, ...dados } = { ...antigo, ...novo };
+    await gravar('lugar/' + id, dados);
+    return { id, ...dados };
+  };
   async function gravar(caminho, row) {
     const p = caminho.replace(/^data\/users\/[^/]+\//, '').split('/');
     const id = p.pop(), col = p.join('/');

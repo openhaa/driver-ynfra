@@ -354,3 +354,8 @@ label.btn[aria-disabled=true] { opacity: .5; pointer-events: none; }
 .selo.exc.n-medio { color: var(--alerta); border-color: var(--alerta); }
 .calc-niveis { text-align: center; margin: 10px 0 0; }
 .calc-niveis b { color: var(--texto); }
+.orc-texto { margin: 0; white-space: pre-line; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--borda); background: var(--fundo-2); }
+a.btn { text-decoration: none; }
+.calc .acoes { display: grid; grid-template-columns: repeat(4, auto); gap: 6px; }
+.calc .acoes .btn { padding-inline: 8px; margin: 0; }
+@media (max-width: 379px) { .calc .acoes { grid-template-columns: 1fr 1fr; } }

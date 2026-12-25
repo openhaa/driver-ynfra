@@ -1,18 +1,20 @@
 import * as R from './regras.js';
 import * as D from './dados.js';
 import { criaConferencia } from './mapa.js';
+import { mesmoNome } from './rota.js';
 import { versaoNova, atualiza, retoma } from './versao.js';
 import * as C from './calculo.js';
 import * as K from './coleta.js';
 import { PEDAGIOS, PEDAGIOS_EM } from './pedagios.js';
 import { criaParadas, paraBanco, destinosDe, trajetoDe } from './paradas.js';
+import { FORMAS, textoOrcamento, telefoneBR, linkWhats, minPrevisto, compara, resumoReal, pct } from './orcamentos.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const app = $('#app');
 const dlg = $('#dialogo');
 let coletandoAqui = '';  // texto do andamento enquanto este navegador coleta pela extensão
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const E = { usuario: null, veiculos: [], abastecimentos: [], despesas: [], corridas: [], postos: [], postosAtivo: false, jornadas: [], jornadasAtivo: false, coleta: null, aConfirmar: [], aba: 'inicio', filtroTipo: 'tudo', filtroMes: R.mesDe(R.hojeLocal()) };
+const E = { usuario: null, veiculos: [], abastecimentos: [], despesas: [], corridas: [], postos: [], postosAtivo: false, jornadas: [], jornadasAtivo: false, coleta: null, aConfirmar: [], lugares: [], orcamentos: [], aba: 'inicio', filtroTipo: 'tudo', filtroMes: R.mesDe(R.hojeLocal()) };
 
 // ---------- ícones ----------
 const ic = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -157,7 +159,7 @@ function render() {
   E.aba = ABAS.some(([k]) => k === aba) ? aba : 'inicio';
   clearInterval(tCron);
   ({ inicio: telaInicio, historico: telaHistorico, ajustes: telaAjustes })[E.aba]();
-  ligarItens(); ligarJornada();
+  ligarItens(); ligarJornada(); ligarOrcamentos();
 }
 window.addEventListener('hashchange', render);
 
@@ -382,6 +384,7 @@ function telaInicio() {
       <button class="atalho largo c-violeta" data-prints>${I.camera}<span><b>Prints da 99</b><small></small></span></button>
     </div>
     <div class="faixa" id="faixa-dinheiro" hidden></div>
+    ${cartaoOrcamentos()}
     <section class="cartao">
       <h3>${esc(nomeMes(mes))}</h3>
       <div class="grade-2 resumo-4">
@@ -611,6 +614,7 @@ function telaHistorico() {
       <div class="metrica"><div class="rotulo">Despesas</div><div class="valor" style="font-size:1rem">${R.reais(tot('despesa'))}</div></div>
       <div class="metrica"><div class="rotulo">Corridas</div><div class="valor" style="font-size:1rem">${R.reais(tot('corrida'))}</div></div>
     </div>
+    ${E.filtroTipo === 'tudo' || E.filtroTipo === 'corrida' ? cartaoReal() : ''}
     <section class="cartao">${listaAgrupada(itens)}</section>`);
   $('#f-mes').onchange = (e) => { E.filtroMes = e.target.value; render(); };
   $('#f-tipo').onchange = (e) => { E.filtroTipo = e.target.value; render(); };
@@ -634,6 +638,9 @@ function telaAjustes() {
       ${soHist.length ? `<div class="dia-sep">Só no histórico (toque para cadastrar)</div><ul class="lista">${soHist.map((p, i) => `<li data-hist="${i}"><div class="ic">${I.bomba}</div><div class="det"><div class="t">${esc(p.nome)}</div><div class="o">${p.vezes}× · último em ${esc(dataCurta(p.ultima))}${p.lat != null ? ' · com local' : ''}</div></div><div></div></li>`).join('')}</ul>` : ''}
       ${!E.postos.length && !soHist.length ? '<p class="vazio">Nenhum posto ainda.</p>' : ''}
     </section>
+    <section class="cartao"><h2>Lugares salvos</h2>
+      ${E.lugares.length ? `<ul class="lista">${E.lugares.map((l) => `<li data-lugar="${esc(l.id)}"><div class="ic corrida">${I.pino}</div><div class="det"><div class="t">${esc(l.nome)}</div><div class="o">${esc(l.endereco) || '&nbsp;'}</div></div><div></div></li>`).join('')}</ul>` : '<p class="mudo">Nenhum ainda. No Tarifômetro, busque a rota e toque em "Salvar um lugar com nome", embaixo do mapa.</p>'}
+    </section>
     <section class="cartao pilha"><h2>Conta</h2>
       <p class="mudo">${D.modoLocal ? 'Modo local: os dados ficam só neste aparelho até o site ser ligado ao banco.' : 'Entrou como ' + esc(E.usuario?.email)}</p>
       ${D.modoLocal ? '' : '<div class="grade-2"><button class="btn" id="trocar-senha">Trocar senha</button><button class="btn perigo" id="sair">Sair</button></div>'}
@@ -642,6 +649,7 @@ function telaAjustes() {
       <p class="mudo">No Safari, toque em Compartilhar e depois em <b>Adicionar à Tela de Início</b>. O dryver abre como um app, em tela cheia.</p>
     </section>`);
   $('#novo-veiculo').onclick = () => formVeiculo();
+  app.querySelectorAll('[data-lugar]').forEach((li) => { li.onclick = () => formLugar(E.lugares.find((l) => l.id === li.dataset.lugar)); });
   app.querySelectorAll('[data-v]').forEach((li) => { li.onclick = () => formVeiculo(E.veiculos.find((v) => v.id === li.dataset.v)); });
   app.querySelectorAll('input[name=tema]').forEach((i) => i.addEventListener('change', () => { aplicaTema(TEMAS.find(([, n]) => n === i.value)[0]); render(); }));
   $('#novo-posto')?.addEventListener('click', () => formPosto());
@@ -796,7 +804,7 @@ function editar(t, id) {
 function rodape(x) {
   return `<div class="acoes">${x?.id ? '<button type="button" class="btn perigo esq" id="apagar">Apagar</button>' : ''}<button type="button" class="btn fantasma" id="cancelar">Cancelar</button><button class="btn primario" id="salvar">Salvar</button></div>`;
 }
-function ligarRodape(d, t, x, montarRegistro) {
+function ligarRodape(d, t, x, montarRegistro, depois = null) {
   $('#cancelar', d).onclick = fechar;
   ligarPagamento($('form', d));
   $('#apagar', d)?.addEventListener('click', async () => {
@@ -811,10 +819,12 @@ function ligarRodape(d, t, x, montarRegistro) {
       if (!reg) { btn.disabled = false; return; }
       if (x?.id) reg.id = x.id;
       const salvo = await D.salvar(TIPOS[t].tabela, reg);
+      const semVinculo = depois ? await depois(salvo).then(() => false, () => true) : false;
       fechar(); await recarregar(); render();
       let msg = x?.id ? 'Alterado' : 'Salvo';
       if (t === 'abast') { const c = consumosCache()[salvo.id]; if (c) msg += ` · ${R.dec(c.kml, 1)} ${R.unidadeConsumo(salvo.combustivel)}`; }
-      if (t === 'corrida' && salvo._perdidas?.length) aviso('Corrida salva, mas o banco não guardou: ' + salvo._perdidas.join(', ') + '. Falta rodar os arquivos 008 a 010 da pasta banco no Supabase.', true);
+      if (semVinculo) aviso('Corrida salva, mas o orçamento não foi atualizado. Apague-o na tela inicial.', true);
+      else if (t === 'corrida' && salvo._perdidas?.length) aviso('Corrida salva, mas o banco não guardou: ' + salvo._perdidas.join(', ') + '. Falta rodar os arquivos 008 a 010 da pasta banco no Supabase.', true);
       else aviso(msg);
     } catch (e) { console.error(e); aviso(e.message || 'Não foi possível salvar.', true); btn.disabled = false; }
   };
@@ -1160,6 +1170,13 @@ function formPosto(p = null, op = {}) {
   });
 }
 
+// Sugestões de origem e destino: primeiro os lugares salvos com nome, depois os já usados.
+const lugaresUsados = () => [...new Set([...E.lugares.map((l) => l.nome), ...E.corridas.flatMap((c) => [c.origem, ...destinosDe(c)]).filter(Boolean).sort()])];
+async function salvaLugar(novo, antigo) {
+  const s = await D.guardar('lugar', { ...antigo, ...novo });
+  E.lugares = [...D.lugaresSalvos()]; if (E.aba === 'ajustes') render();
+  return s;
+}
 function formCorrida(x = {}) {
   const editando = !!x.id;
   const appNome = x.app || '99';
@@ -1172,7 +1189,7 @@ function formCorrida(x = {}) {
       <div id="paradas"></div>
       <div class="dica" id="dica-rota" aria-live="polite"></div>
       <div id="mapa-rota"></div>
-      <datalist id="lista-lugares">${[...new Set(E.corridas.flatMap((c) => [c.origem, ...destinosDe(c)]).filter(Boolean))].sort().map((l) => `<option value="${esc(l)}"></option>`).join('')}</datalist>
+      <datalist id="lista-lugares">${lugaresUsados().map((l) => `<option value="${esc(l)}"></option>`).join('')}</datalist>
     </div>
     ${editando ? '' : `<div class="fotos" id="bloco-print"><span>Preencher pelo print do app (pode escolher vários)</span><label class="btn pequeno largo">${I.camera} Escolher prints<input type="file" accept="image/*" multiple data-print hidden></label><div class="dica" id="dica-print"></div><div id="lista-print"></div></div>`}
     <div class="grade-2">${campo('Data', `<input type="date" name="data" required value="${x.data || R.hojeLocal()}">`)}${campo('Início', `<input type="time" name="inicio" value="${x.inicio || (appNome === 'Particular' ? '' : R.horaLocal())}">`)}</div>
@@ -1212,13 +1229,19 @@ function formCorrida(x = {}) {
     const origem = { campo: f.origem, achado: $('#achou-origem', d), rotulo: 'Origem', ponto: null };
     const dicaRota = $('#dica-rota', d);
     let rota = null, vezRota = 0;
+    // Veio de um orçamento: km e tempo previstos ficam como estimativa até a pessoa informar os reais.
+    let previsto = x.orc ? { km: R.num(x.orc.km), minutos: minPrevisto(x.orc) } : null;
+    const soltaPrevisto = () => { if (!x.orc?.idavolta) previsto = null; };
     const lugaresDaRota = () => [origem, ...paradas.linhas()];
-    const mapa = criaConferencia($('#mapa-rota', d), { lugares: lugaresDaRota, aoMoverPino: () => estima(), aoPedir: () => estima(), aoTrocarCaminho: () => { recalcula(); dizRota(); } });
+    const mapa = criaConferencia($('#mapa-rota', d), { lugares: lugaresDaRota, aoMoverPino: () => { soltaPrevisto(); estima(); }, aoPedir: () => estima(), aoTrocarCaminho: () => { soltaPrevisto(); recalcula(); dizRota(); },
+      salvos: D.lugaresSalvos, aoSalvar: salvaLugar });
     const dizRota = () => {
+      if (previsto) { dicaRota.textContent = `Previsto no orçamento: ${R.dec(previsto.km, 1)} km em ${R.duracaoCurta(previsto.minutos * 60000)}. Informe o horário e o km reais para comparar depois.`; return; }
       const km = R.num(digitado('km')) ?? R.kmRodados(f.km_inicio.value, f.km_fim.value), kmR = +rota.ida.km.toFixed(1);
       dicaRota.textContent = `Estimativa da rota: ${R.dec(kmR, 1)} km em ${R.duracaoCurta(minRota() * 60000)}. ` + (km != null && km !== kmR ? `Mantive os ${R.dec(km, km % 1 ? 1 : 0)} km já preenchidos.` : 'Km e tempo podem ser alterados.');
     };
     const minRota = () => {
+      if (previsto) return previsto.minutos;
       if (!rota) return null;
       if (rota.ida.previsto) return Math.round(rota.ida.minutos);
       const h = digitado('inicio') || digitado('fim') || R.horaLocal();
@@ -1244,7 +1267,7 @@ function formCorrida(x = {}) {
       if (tipo === 'pronto') return estima();
       if (tipo === 'texto') { l.ponto = null; l.achado.hidden = true; }
       vezRota++; dicaRota.textContent = ''; mapa.some();
-      if (rota) { rota = null; recalcula(); }
+      if (rota || previsto) { rota = previsto = null; recalcula(); }
       if (tipo === 'lista') estima();
     };
     f.origem.addEventListener('input', () => mudouLugar('texto', origem));
@@ -1257,7 +1280,7 @@ function formCorrida(x = {}) {
     const contaTempo = (origem) => {
       if (digitado('inicio') && digitado('fim') && digitado('minutos')) f[origem === 'minutos' ? 'fim' : 'minutos'].classList.add('calculado');
       const t = R.completaTempo({ inicio: digitado('inicio'), fim: digitado('fim'), minutos: digitado('minutos') }, f.data.value === R.hojeLocal() ? R.horaLocal() : null);
-      if (t.minutos == null && rota) {  // sem tempo informado: usa o da rota
+      if (t.minutos == null && (rota || previsto)) {  // sem tempo informado: usa o da rota
         const e = minRota(), i = digitado('inicio'), z = digitado('fim');
         Object.assign(t, i || z ? R.completaTempo({ inicio: i, fim: z, minutos: e }) : { minutos: e });
       }
@@ -1265,7 +1288,7 @@ function formCorrida(x = {}) {
     };
     const contaKm = () => {
       const km = R.kmRodados(f.km_inicio.value, f.km_fim.value);
-      if (km != null) poe('km', R.dec(km, km % 1 ? 1 : 0)); else poe('km', rota ? R.dec(rota.ida.km, 1) : null);
+      if (km != null) poe('km', R.dec(km, km % 1 ? 1 : 0)); else poe('km', previsto ? R.dec(previsto.km, 1) : rota ? R.dec(rota.ida.km, 1) : null);
     };
     const mostraDica = () => {
       const a = R.num(f.km_inicio.value), b = R.num(f.km_fim.value), km = R.kmRodados(a, b), kmD = R.num(f.km.value), m = R.num(f.minutos.value);
@@ -1347,7 +1370,12 @@ function formCorrida(x = {}) {
       const { lugares, ...r } = x.rotaPronta; rota = r;
       lugaresDaRota().forEach((l, i) => { l.ponto = lugares[i]; });
     }
+    if (previsto) {
+      lugaresDaRota().forEach((l, i) => { l.ponto = x.orc.pontos?.[i] || null; });
+      ['km', 'minutos'].forEach((n) => f[n].classList.add('calculado')); dizRota();
+    }
     ajusta();
+    let mediu = null;
     if (rota) { dizRota(); mapa.mostra(rota); } else if (lugaresDaRota().every((l) => l.campo.value.trim())) mapa.convida();
     ligarRodape(d, 'corrida', editando ? x : null, (r) => {
       const valor = R.num(r.valor), part = r.app === 'Particular';
@@ -1356,6 +1384,7 @@ function formCorrida(x = {}) {
       const kmIni = part ? R.num(r.km_inicio) : null, kmFim = part ? R.num(r.km_fim) : null;
       if (kmIni != null && kmFim != null && kmFim < kmIni) { aviso('O km final está menor que o inicial.', true); return null; }
       const minutos = R.num(r.minutos);
+      mediu = { km: !!digitado('km') || (kmIni != null && kmFim != null), min: !!(digitado('fim') || digitado('minutos')) };
       return {
         app: r.app, data: r.data, inicio: r.inicio, minutos: minutos != null ? Math.round(minutos) : null,
         fim: minutos != null ? R.somaHora(r.inicio, minutos) : null, km: R.num(r.km), valor,
@@ -1365,18 +1394,19 @@ function formCorrida(x = {}) {
         cliente: part ? (r.cliente?.trim() || null) : null, tipo: r.tipo?.trim() || null,
         veiculo_id: r.veiculo_id || vId || null, obs: r.obs?.trim() || null,
       };
-    });
+    }, x.orc && ((salvo) => D.guardar('orcamento', { ...x.orc, corrida_id: salvo.id, mediu })));
   });
 }
 
 // ---------- Tarifômetro: calculadora de corrida particular ----------
 let _painel = null;  // linhas do painel, lidas uma vez por abertura do site
-const FORMAS = [['avista', 'Pix ou dinheiro'], ['debito', 'Débito'], ['credito', 'Crédito à vista'], ['parcelado', 'Crédito parcelado']];
 function formCalculo(inicial = null) {
-  const lugares = [...new Set(E.corridas.flatMap((c) => [c.origem, ...destinosDe(c)]).filter(Boolean))].sort();
+  const orc = inicial?.orc ? E.orcamentos.find((o) => o.id === inicial.orc) : null;  // reabrindo um orçamento guardado
+  const lugares = lugaresUsados();
   const daqui = new Date(Date.now() + 30 * 60000);
   const chave = (nome, t, sub, on) => `<label class="chave"><span>${t}<small class="fraco" style="display:block">${sub}</small></span><input type="checkbox" name="${nome}" ${on ? 'checked' : ''}></label>`;
   abrir(`<form class="pilha calc" novalidate><div class="calc-topo"><img class="marca-calc" src="assets/tarifometro.svg" width="46" height="46" alt=""><div><h2>Tarifômetro</h2><small class="fraco">quanto cobrar na corrida particular</small></div></div>
+    ${orc ? `<div class="faixa">Orçamento de <b>${esc(orc.cliente)}</b>: você passou <b>${R.reais(orc.preco)}</b>. Se mudar algo, toque em Guardar.</div>` : ''}
     ${campo('Origem (onde o passageiro embarca)', `<div class="com-botao"><input name="origem" list="calc-lugares" autocomplete="off" maxlength="150" placeholder="endereço, lugar ou coordenada"><button type="button" class="btn" id="calc-gps" aria-label="Usar onde estou como origem">${I.pino}</button></div>`)}
     <select id="achou-origem" aria-label="Endereço encontrado da origem" hidden></select>
     <div id="calc-paradas"></div>
@@ -1406,7 +1436,7 @@ function formCalculo(inicial = null) {
     <div class="grade-2"><div id="vaga-parcelas" hidden>${campo('Parcelas', `<select name="parcelas">${Object.keys(C.TAXAS.parcelado).map((n) => `<option value="${n}">${n}x</option>`).join('')}</select>`)}</div>
       <div id="vaga-taxa" hidden>${campo('Taxa da maquininha %', '<input name="taxa" inputmode="decimal">')}</div></div>
     <section id="calc-res" aria-live="polite"></section>
-    <div class="acoes"><button type="button" class="btn fantasma esq" id="cancelar">Fechar</button><button type="button" class="btn" id="calc-copiar" disabled>Copiar</button><button type="button" class="btn primario" id="calc-lancar" disabled>Lançar</button></div></form>`, (d) => {
+    <div class="acoes"><button type="button" class="btn fantasma esq" id="cancelar">Fechar</button><button type="button" class="btn" id="calc-copiar" disabled>Copiar</button><button type="button" class="btn" id="calc-guardar" disabled>Guardar</button><button type="button" class="btn primario" id="calc-lancar" disabled>Lançar</button></div></form>`, (d) => {
     const f = $('form', d), dica = $('#calc-dica', d), res = $('#calc-res', d);
     // Cada lugar: { campo, achado (lista de endereços), rotulo, ponto: { texto, lugares: [...], i } }
     const origem = { campo: f.origem, achado: $('#achou-origem', d), rotulo: 'Origem', ponto: null };
@@ -1415,7 +1445,7 @@ function formCalculo(inicial = null) {
     const lugaresDaRota = () => [origem, ...paradas.linhas()];
     let rota = null;    // { pontos, trechos, ida, volta } da última busca
     const mapa = criaConferencia($('#calc-mapa', d), { lugares: lugaresDaRota, aoMoverPino: () => buscaRota(),
-      aoTrocarCaminho: () => { ['km', 'minutos', 'pedagio'].forEach((n) => delete f[n].dataset.mao); aplicaRota(); mostra(); } });
+      aoTrocarCaminho: () => { ['km', 'minutos', 'pedagio'].forEach((n) => delete f[n].dataset.mao); aplicaRota(); mostra(); }, salvos: D.lugaresSalvos, aoSalvar: salvaLugar });
     let base = null, erroBase = '', ultimo = null, buscando = 0;
     f.onsubmit = (ev) => { ev.preventDefault(); $('#calc-rota', d).click(); };
     $('#cancelar', d).onclick = fechar;
@@ -1510,12 +1540,14 @@ function formCalculo(inicial = null) {
     };
     // Nunca calcular preço com versão antiga: se saiu outra, recarrega e volta com o que foi digitado.
     const camposDoCalculo = () => [...f.elements].filter((e) => e.name && !/^(aj_|cam)/.test(e.name) && (!['km', 'minutos', 'pedagio'].includes(e.name) || e.dataset.mao));
+    const estado = () => ({ destinos: paradas.valores(), campos: camposDoCalculo().map((e) => [e.name, e.value, e.checked, e.dataset.mao || '']),
+      pontos: lugaresDaRota().filter((l) => l.campo.value.trim()).map((l) => l.ponto && { texto: l.ponto.texto, lugares: [l.ponto.lugares[l.ponto.i]], i: 0 }) });
     const emDia = async (buscar) => {
       const nova = await versaoNova(); if (!nova || !d.contains(f)) return;
       dica.textContent = 'Atualizando o app para a versão nova…';
-      await atualiza(nova, { calculo: { destinos: paradas.valores(), buscar, campos: camposDoCalculo().map((e) => [e.name, e.value, e.checked, e.dataset.mao || '']) } });
+      await atualiza(nova, { calculo: { ...estado(), buscar, orc: orc?.id } });
     };
-    const buscaRota = async () => {
+    const buscaRota = async (mantem) => {
       const vez = ++buscando, bt = $('#calc-rota', d);
       bt.disabled = true; dica.textContent = 'Buscando a rota…';
       try {
@@ -1528,7 +1560,7 @@ function formCalculo(inicial = null) {
         const fim = new Date(ini.getTime() + (ida.minutos + esperaMin()) * 60000);
         const volta = await D.buscarRota(ps.at(-1), ps[0], fim.toISOString());  // do destino final direto para a origem
         if (vez !== buscando) return;
-        rota = { pontos: ps, trechos, ida, volta }; ['km', 'minutos', 'pedagio'].forEach((n) => delete f[n].dataset.mao);
+        rota = { pontos: ps, trechos, ida, volta }; if (mantem !== true) ['km', 'minutos', 'pedagio'].forEach((n) => delete f[n].dataset.mao);
         aplicaRota(); mostra(); mapa.mostra(rota);
       } catch (e) { if (vez === buscando) dica.textContent = e.message; }
       finally { if (vez === buscando) bt.disabled = false; }
@@ -1597,16 +1629,14 @@ function formCalculo(inicial = null) {
           ${ref ? `<p class="calc-ref">Para comparar: numa corrida deste tamanho, o passageiro costuma pagar cerca de <b>${R.reais(ref.valor)}</b> na Uber ou 99 (${ref.n} corridas suas no último ano, sem contar a volta vazia).</p>` : ''}`;
       }
       $('#calc-denovo', d)?.addEventListener('click', carregaBase);
-      $('#calc-copiar', d).disabled = $('#calc-lancar', d).disabled = !ultimo;
+      $('#calc-copiar', d).disabled = $('#calc-guardar', d).disabled = $('#calc-lancar', d).disabled = !ultimo;
     };
-    const quando = () => `${nomeDia(f.data.value || R.hojeLocal())} às ${f.hora.value || '—'}`;
-    $('#calc-copiar', d).onclick = async () => {
-      const k = f.forma.value, pag = FORMAS.find(([x]) => x === k)[1].toLowerCase() + (k === 'parcelado' ? ` em ${f.parcelas.value}x` : '');
-      const traj = [f.origem.value.trim(), ...paradas.valores()].filter(Boolean).join(' → ');
-      const t = ['Orçamento da corrida', traj && traj + (f.idavolta.checked ? ' (ida e volta)' : ''), quando(), `Valor: ${R.reais(ultimo.r.preco)} (${pag})${ultimo.r.pedagio ? ', pedágio incluído' : ''}`].filter(Boolean).join('\n');
-      try { await navigator.clipboard.writeText(t); aviso('Orçamento copiado'); } catch { aviso('O aparelho não deixou copiar.', true); }
-    };
+    const orcamento = () => ({ data: f.data.value || R.hojeLocal(), hora: f.hora.value, origem: f.origem.value.trim(), idavolta: f.idavolta.checked, km: ultimo.km, minutos: Math.round(ultimo.minutos), espera: esperaMin(),
+      preco: ultimo.r.preco, liquido: ultimo.r.liquido, pedagio: ultimo.r.pedagio, forma: f.forma.value, parcelas: +f.parcelas.value, nivel: f.nivel.value, veiculo_id: f.veiculo_id?.value || veiculoPadrao(), buscar: !!rota, ...estado() });
+    $('#calc-copiar', d).onclick = () => copia(textoOrcamento(orcamento()));
+    $('#calc-guardar', d).onclick = () => formGuardar({ ...orc, ...orcamento() });
     $('#calc-lancar', d).onclick = () => {
+      if (orc) return lancaOrcamento({ ...orc, ...orcamento() });
       const { r, km, minutos } = ultimo, cartao = f.forma.value !== 'avista';
       // Com cartão, o ganho é o que sobra depois da taxa; o que o passageiro pagou vai no campo próprio.
       formCorrida({ app: 'Particular', data: f.data.value, inicio: f.hora.value, fim: R.somaHora(f.hora.value, minutos), minutos: Math.round(minutos), km, valor: r.liquido, pago_usuario: cartao ? r.preco : null,
@@ -1625,6 +1655,7 @@ function formCalculo(inicial = null) {
     ['km', 'minutos', 'busca', 'espera', 'pedagio', 'taxa'].forEach((n) => f[n].addEventListener('input', mostra));
     if (inicial) {  // voltou de uma atualização do app: repõe o que estava preenchido
       paradas.define(inicial.destinos);
+      lugaresDaRota().forEach((l, i) => { l.ponto = inicial.pontos?.[i] || null; });
       const repoe = (so) => inicial.campos.forEach(([n, v, marcado, mao]) => {
         if (so && n !== so) return;
         const e = [...f.elements].find((x) => x.name === n && (x.type !== 'radio' || x.value === v)); if (!e) return;
@@ -1633,8 +1664,114 @@ function formCalculo(inicial = null) {
       });
       repoe(); f.volta.closest('label').hidden = f.idavolta.checked; ajustaTaxa(); repoe('taxa'); mostra();
       carregaBase().then(() => { if (d.contains(f)) { repoe('adicional'); mostra(); } });
-      if (inicial.buscar) buscaRota();
+      if (inicial.buscar) buscaRota(true);
     } else { ajustaTaxa(); mostra(); carregaBase(); emDia(false); }
+  });
+}
+
+// ---------- orçamentos guardados ----------
+async function copia(t) { try { await navigator.clipboard.writeText(t); aviso('Orçamento copiado'); } catch { aviso('O aparelho não deixou copiar.', true); } }
+// A corrida apagada não conta: o orçamento volta a ficar em aberto.
+const corridaDo = (o) => (o.corrida_id ? E.corridas.find((c) => c.id === o.corrida_id) : null);
+const orcAbertos = () => E.orcamentos.filter((o) => !corridaDo(o)).sort((a, b) => (a.data + a.hora).localeCompare(b.data + b.hora));
+const orcLinha = (o) => `<li data-orc="${esc(o.id)}"><div class="ic corrida">${I.pessoa}</div>
+  <div class="det"><div class="t">${esc(o.cliente)}</div><div class="o">${esc([`${dataCurta(o.data)} às ${o.hora || '—'}${o.data < R.hojeLocal() ? ' (já passou)' : ''}`, [o.origem, ...(o.destinos || [])].filter(Boolean).join(' → ')].filter(Boolean).join(' · '))}</div></div>
+  <div class="tot">${R.reais(o.preco)}</div></li>`;
+let todosOrc = false;
+function cartaoOrcamentos() {
+  const l = orcAbertos(); if (!l.length) return '';
+  const vis = todosOrc ? l : l.slice(0, 4);
+  return `<section class="cartao" id="orcamentos"><div class="linha"><h3>Orçamentos em aberto</h3>${vis.length < l.length ? `<button class="btn pequeno fantasma" id="orc-todos">Ver todos (${l.length})</button>` : ''}</div><ul class="lista">${vis.map(orcLinha).join('')}</ul></section>`;
+}
+function ligarOrcamentos() {
+  app.querySelectorAll('[data-orc]').forEach((li) => { li.onclick = () => verOrcamento(E.orcamentos.find((o) => o.id === li.dataset.orc)); });
+  $('#orc-todos', app)?.addEventListener('click', () => { todosOrc = true; render(); });
+}
+// o: orçamento montado no Tarifômetro (com id quando já estava guardado).
+function formGuardar(o) {
+  const clientes = [...new Set([...E.orcamentos, ...E.corridas].map((x) => x.cliente).filter(Boolean))].sort();
+  abrir2(`<form class="pilha" novalidate><h2>Guardar orçamento</h2>
+    <p class="mudo">${esc(R.reais(o.preco))} para ${esc(nomeDia(o.data))}, às ${esc(o.hora || '—')}.</p>
+    ${campo('Cliente', `<input name="cliente" list="orc-clientes" autocomplete="off" maxlength="60" value="${esc(o.cliente || '')}">`)}
+    <datalist id="orc-clientes">${clientes.map((c) => `<option value="${esc(c)}"></option>`).join('')}</datalist>
+    ${campo('WhatsApp com DDD (opcional)', `<input name="telefone" type="tel" inputmode="tel" autocomplete="off" maxlength="20" placeholder="(11) 90000-0000" value="${esc(o.telefone || '')}">`)}
+    <div class="acoes"><button type="button" class="btn fantasma" id="g-cancela">Cancelar</button><button class="btn primario" id="g-ok">Guardar</button></div></form>`, (d) => {
+    const f = $('form', d);
+    $('#g-cancela', d).onclick = fechar2;
+    f.cliente.addEventListener('change', () => { const c = E.orcamentos.find((x) => x.telefone && x.cliente === f.cliente.value.trim()); if (c && !f.telefone.value) f.telefone.value = c.telefone; });
+    f.onsubmit = async (ev) => {
+      ev.preventDefault();
+      const cliente = f.cliente.value.trim(), telefone = f.telefone.value.trim();
+      if (!cliente) return aviso('Informe o nome do cliente.', true);
+      if (telefoneBR(telefone) === null) return aviso('Confira o WhatsApp: use o DDD e o número.', true);
+      const b = $('#g-ok', d); b.disabled = true;
+      try {
+        const s = await D.guardar('orcamento', { ...o, cliente, telefone, criado_em: o.criado_em || new Date().toISOString() });
+        await recarregar().catch(() => { E.orcamentos = E.orcamentos.filter((x) => x.id !== s.id).concat(s); });
+        fechar2(); render(); verOrcamento(s); aviso('Orçamento guardado');
+      } catch (e) { aviso(e.message, true); b.disabled = false; }
+    };
+  });
+}
+function lancaOrcamento(o) {
+  const cartao = o.forma !== 'avista';
+  formCorrida({ app: 'Particular', data: o.data, inicio: o.hora, km: o.km, minutos: minPrevisto(o), valor: o.liquido, pago_usuario: cartao ? o.preco : null, pedagio: o.pedagio,
+    pagamento: cartao ? 'Cartão' : 'Pix', cliente: o.cliente, origem: o.origem, ...paraBanco(o.destinos || []), veiculo_id: o.veiculo_id, orc: o });
+}
+function verOrcamento(o) {
+  if (!o) return;
+  const c = corridaDo(o), texto = textoOrcamento(o), x = c && compara(o, c);
+  const li = (n, l, fmt) => `<li><span>${n}</span><b>${l ? `${fmt(l.previsto)} → ${fmt(l.real)} (${pct(l.dif)})` : 'não medido'}</b></li>`;
+  abrir(`<div class="pilha"><h2>${esc(o.cliente)}</h2>
+    <p class="orc-texto">${esc(texto)}</p>
+    ${c ? `<h3>Orçado x real</h3><ul class="calc-contas">${li('Km', x.km, (v) => R.dec(v, 1))}${li('Tempo', x.min, (v) => R.duracaoCurta(v * 60000))}</ul>
+      ${x.km && x.min ? '' : '<p class="fraco">Para medir, informe na corrida o km do hodômetro e o horário de início e fim.</p>'}
+      <button type="button" class="btn largo" id="o-corrida">Abrir a corrida lançada</button>`
+    : `<a class="btn primario largo" id="o-whats" target="_blank" rel="noopener">Enviar pelo WhatsApp</a>
+      <div class="grade-2"><button type="button" class="btn" id="o-copia">Copiar texto</button><button type="button" class="btn" id="o-abre">Abrir no Tarifômetro</button></div>
+      <button type="button" class="btn largo" id="o-lanca">Lançar como corrida</button>`}
+    <div class="acoes"><button type="button" class="btn perigo esq" id="o-apaga">Apagar</button><button type="button" class="btn fantasma" id="cancelar">Fechar</button></div></div>`, (d) => {
+    $('#cancelar', d).onclick = fechar;
+    if (c) $('#o-corrida', d).onclick = () => editar('corrida', c.id);
+    else {
+      $('#o-whats', d).href = linkWhats(o.telefone, texto);
+      $('#o-copia', d).onclick = () => copia(texto);
+      $('#o-abre', d).onclick = () => formCalculo({ ...o, orc: o.id });
+      $('#o-lanca', d).onclick = () => lancaOrcamento(o);
+    }
+    $('#o-apaga', d).onclick = async () => {
+      if (!await confirmar('Apagar orçamento?', c ? 'A corrida lançada continua. Só o orçamento e a comparação serão apagados.' : 'O orçamento será apagado e não dá para desfazer.', 'Apagar')) return;
+      try { await D.tirar('orcamento', o.id); await recarregar(); render(); aviso('Apagado'); } catch (e) { aviso(e.message, true); }
+    };
+  });
+}
+function cartaoReal() {
+  const l = E.orcamentos.map((o) => ({ o, c: corridaDo(o) })).filter((x) => x.c).map((x) => ({ ...x, r: compara(x.o, x.c) })).sort((a, b) => b.c.data.localeCompare(a.c.data));
+  if (!l.length) return '';
+  const s = resumoReal(l.map((x) => x.r)), frase = (n, t) => (t ? `<b>${n}: ${pct(t.dif)}</b> em ${t.n} ${t.n === 1 ? 'corrida' : 'corridas'}` : `${n}: ainda sem medição`);
+  return `<section class="cartao"><h3>Orçado x real</h3><p class="mudo">Real comparado com o previsto. ${frase('Km', s.km)}. ${frase('Tempo', s.min)}.</p>
+    <ul class="lista">${l.slice(0, 10).map(({ o, c, r }) => `<li data-orc="${esc(o.id)}"><div class="ic corrida">${I.pessoa}</div><div class="det"><div class="t">${esc(o.cliente)} · ${esc(dataCurta(c.data))}</div>
+      <div class="o">${r.km ? `${R.dec(r.km.previsto, 1)} → ${R.dec(r.km.real, 1)} km` : 'km não medido'} · ${r.min ? `${Math.round(r.min.previsto)} → ${Math.round(r.min.real)} min` : 'tempo não medido'}</div></div>
+      <div class="tot">${r.km ? pct(r.km.dif) : '—'}<small>${r.min ? 'tempo ' + pct(r.min.dif) : ''}</small></div></li>`).join('')}</ul></section>`;
+}
+function formLugar(l) {
+  abrir(`<form class="pilha" novalidate><h2>Lugar salvo</h2>${campo('Nome', `<input name="nome" maxlength="60" value="${esc(l.nome)}">`)}
+    <p class="mudo">${esc(l.endereco || '')} <a target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${+l.lat},${+l.lng}">Ver no Google Maps</a></p>
+    <p class="fraco">Para mudar o ponto, use este nome no Tarifômetro, arraste o pino e salve de novo.</p>
+    <div class="acoes"><button type="button" class="btn perigo esq" id="apagar">Apagar</button><button type="button" class="btn fantasma" id="cancelar">Cancelar</button><button class="btn primario">Salvar</button></div></form>`, (d) => {
+    const f = $('form', d);
+    $('#cancelar', d).onclick = fechar;
+    $('#apagar', d).onclick = async () => {
+      if (!await confirmar('Apagar lugar?', `"${l.nome}" sai da lista. As corridas já lançadas não mudam.`, 'Apagar')) return;
+      try { await D.tirar('lugar', l.id); await recarregar(); render(); aviso('Apagado'); } catch (e) { aviso(e.message, true); }
+    };
+    f.onsubmit = async (ev) => {
+      ev.preventDefault();
+      const nome = f.nome.value.trim();
+      if (!nome) return aviso('Informe o nome do lugar.', true);
+      if (E.lugares.some((x) => x.id !== l.id && mesmoNome(x.nome, nome))) return aviso('Já existe um lugar com esse nome.', true);
+      try { await D.guardar('lugar', { ...l, nome }); await recarregar(); fechar(); render(); aviso('Alterado'); } catch (e) { aviso(e.message, true); }
+    };
   });
 }
 

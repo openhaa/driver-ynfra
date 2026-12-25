@@ -45,8 +45,12 @@ export function escolheRota(rotas) {
   return opcoes;
 }
 
-// sb: cliente do Supabase (para a função "rota") ou null.
-export function criaRota(sb) {
+// Lugar salvo com nome { id, nome, endereco, lat, lng } -> ponto como os da busca.
+export const pontoSalvo = (s) => ({ nome: [s.nome, s.endereco].filter(Boolean).join(' · '), lat: s.lat, lng: s.lng, salvo: s.id });
+export const mesmoNome = (a, b) => simples(a).trim() === simples(b).trim();
+
+// sb: cliente do Supabase (para a função "rota") ou null. salvos(): lugares salvos; o nome exato vale antes de qualquer busca.
+export function criaRota(sb, salvos = () => []) {
   // Função "rota" (TomTom, trânsito previsto). Devolve null quando não está ativa ou falhou: aí vale o OpenStreetMap.
   let rotaAtiva = !!sb;
   async function funcaoRota(corpo) {
@@ -58,6 +62,8 @@ export function criaRota(sb) {
     } catch { return null; }
   }
   async function buscarLugares(q, perto) {
+    const s = salvos().find((x) => mesmoNome(x.nome, q));
+    if (s) return [pontoSalvo(s)];
     const p = lePonto(q);
     if (p) return [{ nome: nomeDoPonto(p), ...p }];
     if (/^https?:/i.test(q.trim())) throw new Error('Não consigo abrir esse link. No Google Maps, segure o dedo no lugar e copie os números da coordenada.');

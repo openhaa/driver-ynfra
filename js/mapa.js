@@ -1,6 +1,6 @@
 // Mapa da rota (Leaflet + OpenStreetMap): mostra onde cada endereço caiu e o caminho calculado.
 // Usado no Tarifômetro, no lançamento de corrida e no painel.
-import { nomeDoPonto } from './rota.js';
+import { nomeDoPonto, lePonto, mesmoNome, pontoSalvo } from './rota.js';
 const url = (a) => new URL('../' + a, import.meta.url).href;  // o painel fica em outra pasta
 const estilo = (a) => { if (!document.querySelector(`link[href="${url(a)}"]`)) document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: url(a) })); };
 let carregando = null;
@@ -59,7 +59,8 @@ export function somaTrechos(ts) {
 // lugares() = [{ campo, rotulo, ponto }] na ordem da rota. aoMoverPino(): um lugar mudou, busque a rota de novo.
 // aoTrocarCaminho(rota): rota.trechos e rota.ida já vêm com o caminho escolhido. aoPedir(): tocou em "Ver a rota no mapa".
 let serie = 0;
-export function criaConferencia(raiz, { lugares, aoMoverPino, aoTrocarCaminho, aoPedir }) {
+// salvos(): lugares já salvos. aoSalvar({ nome, endereco, lat, lng }, antigo): guarda e devolve o lugar com id.
+export function criaConferencia(raiz, { lugares, aoMoverPino, aoTrocarCaminho, aoPedir, salvos = () => [], aoSalvar }) {
   estilo('mapa.css');
   const id = 'cam' + ++serie;
   raiz.classList.add('confere');
@@ -90,7 +91,42 @@ export function criaConferencia(raiz, { lugares, aoMoverPino, aoTrocarCaminho, a
         `<label><input type="radio" name="${id}_${i}" value="${k}" ${o.linha === t.linha ? 'checked' : ''}><span>${o.km.toFixed(1).replace('.', ',')} km · ${Math.round(o.minutos)} min</span></label>`).join('')}</fieldset>` : '')).join('');
     cam.querySelector('a').href = linkGoogle(r.pontos);
     cam.querySelectorAll('input').forEach((e) => { e.onchange = () => escolhe(+e.name.split('_')[1], +e.value); });
+    if (aoSalvar) poeSalvar(r, ls);
     cam.hidden = false;
+  }
+  // "Salvar um lugar com nome": abre sozinho quando um pino foi arrastado.
+  function poeSalvar(r, ls) {
+    const livres = r.pontos.map((p, i) => ({ p, i, l: ls[i] })).filter((x) => x.l && !x.p.salvo);
+    if (!livres.length) return;
+    const det = document.createElement('details'); det.className = 'confere-s';
+    det.innerHTML = '<summary>Salvar um lugar com nome</summary><select aria-label="Lugar para salvar"></select><div><input type="text" maxlength="60" autocomplete="off" placeholder="ex.: Sítio Santana" aria-label="Nome do lugar"><button type="button">Salvar</button></div><p role="status"></p>';
+    const [sel, nome, bt, diz] = ['select', 'input', 'button', 'p'].map((s) => det.querySelector(s));
+    sel.append(...livres.map((x) => new Option(`${x.l.rotulo}: ${x.p.nome}`, x.i)));
+    const doPino = livres.find((x) => x.p.marcado), escolhido = () => livres.find((x) => x.i === +sel.value);
+    // Arrastou o pino de um lugar que já tinha nome: sugere o mesmo nome, para corrigir o ponto dele.
+    const sugere = () => { const t = escolhido().l.campo.value.trim(); nome.value = salvos().find((s) => mesmoNome(s.nome, t))?.nome || ''; diz.textContent = ''; };
+    if (doPino) { sel.value = doPino.i; det.open = true; }
+    sugere(); sel.onchange = sugere;
+    let trocar = '';
+    nome.oninput = () => { trocar = diz.textContent = ''; };
+    nome.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); bt.click(); } };
+    bt.onclick = async () => {
+      const { p, i, l } = escolhido(), n = nome.value.trim();
+      if (!n || lePonto(n)) { diz.textContent = 'Dê um nome ao lugar, como "Sítio Santana".'; return; }
+      const antigo = salvos().find((s) => mesmoNome(s.nome, n));
+      if (antigo && trocar !== n) { trocar = n; diz.textContent = `"${antigo.nome}" já existe. Toque em Salvar de novo para trocar o ponto dele.`; return; }
+      bt.disabled = true;
+      try {
+        const s = await aoSalvar({ nome: n, endereco: p.nome, lat: p.lat, lng: p.lng }, antigo);
+        const novo = pontoSalvo(s);
+        l.campo.value = s.nome; l.ponto = { texto: s.nome, lugares: [novo], i: 0 };
+        l.achado.replaceChildren(new Option(novo.nome, 0)); r.pontos[i] = novo;
+        if (rota !== r) return;
+        mostra(r);
+        const ok = document.createElement('p'); ok.setAttribute('role', 'status'); ok.textContent = `"${s.nome}" salvo. Da próxima vez, é só escolher esse nome na origem ou no destino.`; cam.append(ok);
+      } catch (e) { diz.textContent = e.message || 'Não foi possível salvar.'; bt.disabled = false; }
+    };
+    cam.append(det);
   }
   const some = () => { rota = null; mapa.some(); cam.hidden = ver.hidden = true; };
   const convida = () => { if (!rota) ver.hidden = false; };
