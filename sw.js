@@ -1,6 +1,6 @@
 // Guarda só os arquivos do site (abre rápido e com internet fraca). Os dados vêm sempre do Supabase.
-const VERSAO = 'dryver-v38';
-const ARQUIVOS = ['./', 'index.html', 'styles.css', 'config.js', 'manifest.webmanifest',
+const VERSAO = 'dryver-v39';
+const ARQUIVOS = ['./', 'index.html', 'styles.css', 'mapa.css', 'config.js', 'manifest.webmanifest',
   'js/app.js', 'js/regras.js', 'js/dados.js', 'js/paradas.js', 'js/rota.js', 'js/versao.js', 'js/mapa.js', 'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css', 'js/calculo.js', 'js/coleta.js', 'js/pedagios.js', 'vendor/supabase.js', 'assets/icon-192.png', 'assets/apple-touch-icon.png', 'assets/marca.png', 'assets/wordmark.png', 'assets/tarifometro.svg'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSAO).then((c) => c.addAll(ARQUIVOS.map((a) => new Request(a, { cache: 'reload' })))).then(() => self.skipWaiting()));
