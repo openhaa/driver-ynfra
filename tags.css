@@ -1,0 +1,24 @@
+/* Campo e etiquetas de tags (js/tags.js): site e painel. */
+.campo-tags { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.campo-tags .tg-rot { font-size: .85rem; color: var(--texto-2, #c9d0f5); }
+.campo-tags .tg-sel, .campo-tags .tg-sug { display: flex; flex-wrap: wrap; gap: 6px; }
+.campo-tags .tg-sel:empty, .campo-tags .tg-sug:empty, .campo-tags .tg-dica:empty { display: none; }
+.campo-tags button { font: inherit; font-size: .88rem; color: inherit; background: none; border: 0; cursor: pointer; }
+.campo-tags .tg { display: inline-flex; align-items: center; border-radius: 99px; border: 1px solid var(--borda, rgba(160, 170, 255, .45)); background: var(--fundo-2, #240a42); max-width: 100%; }
+.campo-tags .tg-1 { border-color: var(--ciano, #00e5ff); font-weight: 600; }
+.campo-tags .tg .tg-nome { padding: 8px 2px 8px 12px; font-size: .88rem; min-height: 38px; overflow-wrap: anywhere; text-align: left; }
+.campo-tags .tg .tg-x { min-width: 38px; min-height: 38px; font-size: 1.1rem; line-height: 1; }
+.campo-tags .tg-mais { min-height: 38px; padding: 6px 12px; border-radius: 99px; border: 1px dashed var(--borda, rgba(160, 170, 255, .45)); color: var(--texto-2, #c9d0f5); }
+.campo-tags .tg-nova { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.campo-tags .tg-nova button { padding: 0 14px; border-radius: 12px; border: 1px solid var(--borda, rgba(160, 170, 255, .45)); font-weight: 600; }
+.campo-tags .tg-dica { margin: 0; font-size: .82rem; color: var(--texto-2, #a3abd0); }
+.campo-tags button:focus-visible { outline: 2px solid var(--ciano, #00e5ff); outline-offset: 2px; }
+/* Tags no Histórico do site */
+.tags-item { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.tags-item span { font-size: .72rem; padding: 1px 8px; border-radius: 99px; border: 1px solid var(--borda); color: var(--texto-2); }
+/* Célula de tags nas tabelas do painel */
+.pm .tag-bt { font: inherit; font-size: 13px; color: #9fe9ff; background: none; border: 1px dashed rgba(160, 170, 255, .45); border-radius: 99px; padding: 5px 11px; cursor: pointer; white-space: nowrap; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+.pm .tag-bt.tem { border-style: solid; color: #fff; }
+.pm #tags-folha .chave-tags { flex-direction: row; align-items: center; gap: 10px; font-weight: 500; }
+.pm #tags-folha .chave-tags[hidden] { display: none; }
+.pm #tags-folha .chave-tags input { width: 22px; min-height: 22px; height: 22px; padding: 0; }

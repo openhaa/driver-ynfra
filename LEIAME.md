@@ -26,6 +26,11 @@ Ativar uma vez:
    `supabase/functions/ler-foto/index.ts` e clicar em **Deploy**. Deixar "Verify JWT" ligado.
 A chave fica só no Supabase; nunca vai para o site nem para o GitHub.
 
+## Tags
+Coluna `tags` (lista de textos, a primeira é a principal) em `despesas`, `corridas` e `abastecimentos`: `banco/011-tags.sql`.
+Corridas coletadas da Uber/99 não têm linha própria: as tags ficam em `painel_dados`, coleção `tags_corrida`, com o id da corrida.
+Nenhuma coleta, importação ou limpeza pode apagar essa coleção. "Madrugada" sai da hora de início (0h às 5h59). Regras em `js/tags.js`.
+
 ## Tarifômetro (calculadora de corrida particular)
 As contas ficam em `js/calculo.js` (custo do carro igual ao do painel, trânsito, taxas de cartão e preço).
 A rota funciona sem configurar nada: OpenStreetMap dá km e tempo livre, e o trânsito vem do histórico de corridas por hora.

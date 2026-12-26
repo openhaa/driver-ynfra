@@ -155,7 +155,7 @@ textarea { min-height: 70px; resize: vertical; }
 details.mais summary { cursor: pointer; color: var(--texto-2); font-size: .9rem; padding: 4px 0; }
 details.mais[open] summary { margin-bottom: 10px; }
 
-.filtros { display: flex; gap: 8px; margin-bottom: 12px; }
+.filtros { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .filtros select { flex: 1; min-width: 0; }
 .lista { list-style: none; margin: 0; padding: 0; }
 .lista li { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; padding: 11px 4px; border-bottom: 1px solid var(--borda); cursor: pointer; }
@@ -359,3 +359,4 @@ a.btn { text-decoration: none; }
 .calc .acoes { display: grid; grid-template-columns: repeat(4, auto); gap: 6px; }
 .calc .acoes .btn { padding-inline: 8px; margin: 0; }
 @media (max-width: 379px) { .calc .acoes { grid-template-columns: 1fr 1fr; } }
+.filtros #f-tag { flex: 1 1 100%; }

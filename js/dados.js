@@ -132,7 +132,7 @@ export async function salvar(tabela, registro) {
       const res = await comPrazo(op());
       const col = colunaFaltando(res.error);
       if (!col || !(col in r)) return res;
-      if (r[col]) perdidas.push(col);  // tinha valor e não foi guardado
+      if (Array.isArray(r[col]) ? r[col].length : r[col]) perdidas.push(col);  // tinha valor e não foi guardado
       delete r[col];
     }
     return comPrazo(op());
