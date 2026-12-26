@@ -131,6 +131,8 @@ function ligarPagamento(f) {
 const pagamentoDe = (r) => (r.pagamento === '__nova' ? (r.pagamento_nova || '').trim() : r.pagamento) || null;
 // Campo de tags do formulário: as já usadas nessa tabela vêm antes das sugestões.
 const campoTags = (d, tabela, valores, principal = false) => T.campo($('#tags', d), { valores, principal, sugestoes: T.sugere(tabela, E[tabela].map((x) => x.tags)) });
+const etiquetas = (tags) => (tags?.length ? `<div class="tags-item">${tags.map((g) => `<span>${esc(g)}</span>`).join('')}</div>` : '');
+const semTags = (salvo) => !!salvo?._perdidas?.includes('tags') && (aviso('Salvo, mas sem as tags. Falta rodar o arquivo banco/012-tags-jornadas-postos.sql no Supabase.', true), true);
 const leForm = (f) => Object.fromEntries(new FormData(f).entries());
 
 // ---------- dados ----------
@@ -184,7 +186,7 @@ function itemHtml(it) {
     o = [`${R.horaLocal(new Date(x.inicio))}–${R.horaLocal(new Date(x.fim))}`, (x.pausas || []).length ? (x.pausas.length + (x.pausas.length === 1 ? ' pausa' : ' pausas')) : '', quem(x)].filter(Boolean).join(' · ');
     const km = x.km_fim != null && x.km_inicio != null ? x.km_fim - x.km_inicio : null;
     return `<li data-t="jornada" data-id="${x.id}"><div class="ic corrida">${I.relogio}</div>
-    <div class="det"><div class="t">${esc(t)}</div><div class="o">${esc(o)}</div></div>
+    <div class="det"><div class="t">${esc(t)}</div><div class="o">${esc(o)}</div>${etiquetas(x.tags)}</div>
     <div class="tot">${km != null ? km.toLocaleString('pt-BR') + ' km' : '—'}</div></li>`;
   } else {
     t = x.tipo; o = [horaDespesa(x), x.descricao, x.local].filter(Boolean).join(' · ');
@@ -193,7 +195,7 @@ function itemHtml(it) {
   const sinal = it.t === 'corrida' ? '+' : '−';
   const icone = it.t === 'abast' && R.ehEletrico(x.combustivel) ? I.raio : TIPOS[it.t].ic;
   return `<li data-t="${it.t}" data-id="${x.id}"><div class="ic ${cls}">${icone}</div>
-    <div class="det"><div class="t">${esc(t)}</div><div class="o">${esc(o) || '&nbsp;'}</div>${x.tags?.length ? `<div class="tags-item">${x.tags.map((g) => `<span>${esc(g)}</span>`).join('')}</div>` : ''}</div>
+    <div class="det"><div class="t">${esc(t)}</div><div class="o">${esc(o) || '&nbsp;'}</div>${etiquetas(x.tags)}</div>
     <div class="tot">${sinal} ${R.reais(it.valor)}${sub ? `<small>${esc(sub)}</small>` : ''}</div></li>`;
 }
 // Mostra quem lançou quando não foi a pessoa logada (ex.: Lenita).
@@ -278,7 +280,8 @@ function formJornada(j = null, op = {}) {
       <div class="metrica" id="j-resumo"></div>` : ''}
     ${j ? `<div class="campo"><span>Pausas</span><div class="pilha" id="j-pausas" style="gap:8px"></div>
       <button type="button" class="btn pequeno fantasma" id="j-add-pausa" style="margin-top:8px">+ Adicionar pausa</button>
-      <div class="fraco" id="j-pausas-tot" style="margin-top:6px"></div></div>` : ''}
+      <div class="fraco" id="j-pausas-tot" style="margin-top:6px"></div></div>
+      <div id="tags"></div>` : ''}
     ${!j ? '<div class="fraco">Esqueceu de iniciar na hora? Ajuste o início acima.</div>' : ''}
     <div class="acoes">${j?.id && !op.encerrar ? '<button type="button" class="btn perigo esq" id="apagar">Apagar</button>' : ''}<button type="button" class="btn fantasma" id="cancelar">Cancelar</button><button class="btn primario" id="salvar">${!j ? 'Iniciar' : op.encerrar ? 'Encerrar' : 'Salvar'}</button></div></form>`, (d) => {
     const f = $('form', d);
@@ -290,6 +293,7 @@ function formJornada(j = null, op = {}) {
       const ki = R.num(f.km_inicio?.value) ?? j?.km_inicio, kf = R.num(f.km_fim.value);
       el.innerHTML = `<div class="rotulo">Resumo</div><div class="valor">${R.duracaoCurta(t)}</div><div class="sub">${ki != null && kf != null ? (kf >= ki ? (kf - ki).toLocaleString('pt-BR') + ' km rodados' : 'Km final menor que o inicial') : 'informe o km final para ver os km rodados'}</div>`;
     };
+    const tags = j && campoTags(d, 'jornadas', j.tags);
     // Editor de pausas: cada linha tem início e fim (fim vazio = pausa ainda em andamento, só na última).
     const caixa = $('#j-pausas', d);
     const linhaPausa = (p = {}) => {
@@ -345,6 +349,7 @@ function formJornada(j = null, op = {}) {
           if (i && ps[i - 1].fim && new Date(p.ini) < new Date(ps[i - 1].fim)) return aviso('Duas pausas se sobrepõem.', true);
         }
         reg.pausas = ps;
+        reg.tags = T.daJornada(tags.valores(), R.hojeLocal(new Date(ini)));
       }
       if (fechando) {
         if (!r.fim) return aviso('Informe o fim.', true);
@@ -358,7 +363,8 @@ function formJornada(j = null, op = {}) {
       }
       const btn = $('#salvar', d); btn.disabled = true;
       try {
-        await D.salvar('jornadas', reg); fechar(); await recarregar(); render();
+        const salva = await D.salvar('jornadas', reg); fechar(); await recarregar(); render();
+        if (semTags(salva)) return;
         if (!j) aviso('Jornada iniciada');
         else if (op.encerrar) { const z = E.jornadas.find((x) => x.id === j.id); aviso(`Jornada encerrada · ${R.duracaoCurta(R.tempoJornada(z || reg))}${reg.km_fim != null && (z?.km_inicio ?? null) != null ? ' · ' + (reg.km_fim - z.km_inicio) + ' km' : ''}`); }
         else aviso('Salvo');
@@ -621,7 +627,7 @@ function telaHistorico() {
       <div class="metrica"><div class="rotulo">Despesas</div><div class="valor" style="font-size:1rem">${R.reais(tot('despesa'))}</div></div>
       <div class="metrica"><div class="rotulo">Corridas</div><div class="valor" style="font-size:1rem">${R.reais(tot('corrida'))}</div></div>
     </div>
-    ${E.filtroTipo === 'tudo' || E.filtroTipo === 'corrida' ? cartaoReal() : ''}
+    ${E.filtroTipo === 'tudo' || E.filtroTipo === 'corrida' ? cartaoReal() + cartaoOrcTags() : ''}
     <section class="cartao">${listaAgrupada(itens)}</section>`);
   $('#f-mes').onchange = (e) => { E.filtroMes = e.target.value; render(); };
   $('#f-tipo').onchange = (e) => { E.filtroTipo = e.target.value; render(); };
@@ -642,12 +648,12 @@ function telaAjustes() {
     </section>
     <section class="cartao"><div class="linha"><h2>Postos</h2>${E.postosAtivo ? `<button class="btn pequeno" id="novo-posto">${I.mais} Adicionar</button>` : ''}</div>
       ${E.postosAtivo ? '' : '<div class="faixa">Para cadastrar postos, rode o arquivo <b>banco/004-postos-e-eletricos.sql</b> no SQL Editor do Supabase.</div>'}
-      ${E.postos.length ? `<ul class="lista">${E.postos.map((p) => `<li data-posto="${p.id}"><div class="ic abast">${I.bomba}</div><div class="det"><div class="t">${esc(p.nome)}</div><div class="o">${esc([p.razao_social && p.razao_social !== p.nome ? p.razao_social : '', p.endereco, p.lat == null ? 'sem local no mapa' : ''].filter(Boolean).join(' · ')) || '&nbsp;'}</div></div><div class="tot"><small>${usos(p.nome)}×</small></div></li>`).join('')}</ul>` : ''}
+      ${E.postos.length ? `<ul class="lista">${E.postos.map((p) => `<li data-posto="${p.id}"><div class="ic abast">${I.bomba}</div><div class="det"><div class="t">${esc(p.nome)}</div><div class="o">${esc([p.razao_social && p.razao_social !== p.nome ? p.razao_social : '', p.endereco, p.lat == null ? 'sem local no mapa' : ''].filter(Boolean).join(' · ')) || '&nbsp;'}</div>${etiquetas(p.tags)}</div><div class="tot"><small>${usos(p.nome)}×</small></div></li>`).join('')}</ul>` : ''}
       ${soHist.length ? `<div class="dia-sep">Só no histórico (toque para cadastrar)</div><ul class="lista">${soHist.map((p, i) => `<li data-hist="${i}"><div class="ic">${I.bomba}</div><div class="det"><div class="t">${esc(p.nome)}</div><div class="o">${p.vezes}× · último em ${esc(dataCurta(p.ultima))}${p.lat != null ? ' · com local' : ''}</div></div><div></div></li>`).join('')}</ul>` : ''}
       ${!E.postos.length && !soHist.length ? '<p class="vazio">Nenhum posto ainda.</p>' : ''}
     </section>
     <section class="cartao"><h2>Lugares salvos</h2>
-      ${E.lugares.length ? `<ul class="lista">${E.lugares.map((l) => `<li data-lugar="${esc(l.id)}"><div class="ic corrida">${I.pino}</div><div class="det"><div class="t">${esc(l.nome)}</div><div class="o">${esc(l.endereco) || '&nbsp;'}</div></div><div></div></li>`).join('')}</ul>` : '<p class="mudo">Nenhum ainda. No Tarifômetro, busque a rota e toque em "Salvar um lugar com nome", embaixo do mapa.</p>'}
+      ${E.lugares.length ? `<ul class="lista">${E.lugares.map((l) => `<li data-lugar="${esc(l.id)}"><div class="ic corrida">${I.pino}</div><div class="det"><div class="t">${esc(l.nome)}</div><div class="o">${esc(l.endereco) || '&nbsp;'}</div>${etiquetas(l.tags)}</div><div></div></li>`).join('')}</ul>` : '<p class="mudo">Nenhum ainda. No Tarifômetro, busque a rota e toque em "Salvar um lugar com nome", embaixo do mapa.</p>'}
     </section>
     <section class="cartao pilha"><h2>Conta</h2>
       <p class="mudo">${D.modoLocal ? 'Modo local: os dados ficam só neste aparelho até o site ser ligado ao banco.' : 'Entrou como ' + esc(E.usuario?.email)}</p>
@@ -780,7 +786,7 @@ const corridaDoPrint = (c, appNome, veiculo_id) => {
     app: appNome, data: c.data, inicio: c.inicio, minutos: minutos != null ? Math.round(minutos) : null,
     fim: c.fim || (minutos != null ? R.somaHora(c.inicio, minutos) : null), km: c.km ?? null, valor: c.valor,
     gorjeta: c.gorjeta || 0, pago_usuario: c.pago_usuario ?? null, pagamento: c.pagamento || 'Pelo app', tipo: c.categoria || null,
-    veiculo_id, obs: 'lido do print', tags: T.daCorrida([], c.inicio),
+    veiculo_id, obs: 'lido do print', tags: T.daCorrida([], { ...c, tipo: c.categoria }),
   };
 };
 const jaLancada = (c, appNome) => E.corridas.some((z) => z.app === appNome && z.data === c.data && String(z.inicio).slice(0, 5) === c.inicio);
@@ -987,7 +993,7 @@ function formAbast(x = null, op = {}) {
       if (rec) { info.innerHTML = ''; return; }
       const nome = f.posto.value.trim(), p = cadastrado(nome);
       if (p) {
-        info.innerHTML = `<span>${esc([p.razao_social && p.razao_social !== p.nome ? p.razao_social : '', p.endereco].filter(Boolean).join(' · ') || 'Posto cadastrado')}</span><button type="button" class="btn pequeno fantasma" id="ver-posto">Cadastro</button>`;
+        info.innerHTML = `<span>${esc([p.razao_social && p.razao_social !== p.nome ? p.razao_social : '', p.endereco].filter(Boolean).join(' · ') || 'Posto cadastrado')}${etiquetas(p.tags)}</span><button type="button" class="btn pequeno fantasma" id="ver-posto">Cadastro</button>`;
         $('#ver-posto', d).onclick = () => formPosto(p, { aninhado: true, aoSalvar: (np) => { f.posto.value = np.nome; mostraInfo(); } });
       } else if (nome && E.postosAtivo) {
         info.innerHTML = `<span>${extraPosto ? esc([extraPosto.razao_social, extraPosto.endereco].filter(Boolean).join(' · ')) : 'Posto ainda sem cadastro.'}</span><button type="button" class="btn pequeno fantasma" id="cad-posto">${extraPosto ? 'Ver dados' : 'Cadastrar'}</button>`;
@@ -1119,8 +1125,10 @@ function formPosto(p = null, op = {}) {
     ${campo('Bandeira', `<input name="bandeira" list="bandeiras" placeholder="ex.: Ale, Ipiranga, Shell, Petrobras" value="${esc(p?.bandeira || '')}"><datalist id="bandeiras">${['Ale', 'Ipiranga', 'Shell', 'Petrobras', 'BR', 'Raízen', 'Bandeira branca'].map((b) => `<option value="${b}">`).join('')}</datalist>`)}
     <div class="chave"><span id="loc-txt">${p?.lat != null ? 'Local no mapa salvo' : 'Sem local no mapa'}</span><button type="button" class="btn pequeno" id="usar-gps">${I.pino} Estou no posto</button></div>
     <div class="dica" id="dica-loc">${p?.lat != null ? `<a href="https://www.openstreetmap.org/?mlat=${p.lat}&mlon=${p.lng}#map=18/${p.lat}/${p.lng}" target="_blank" rel="noopener">Ver no mapa</a>` : 'Com o local salvo, o site acha este posto sozinho no próximo abastecimento.'}</div>
+    <div id="tags"></div>
     <div class="acoes">${editando ? '<button type="button" class="btn perigo esq" id="apagar">Apagar</button>' : ''}<button type="button" class="btn fantasma" id="cancelar">Cancelar</button><button class="btn primario" id="salvar">Salvar</button></div></form>`, (d) => {
     const f = $('form', d);
+    const tags = campoTags(d, 'postos', p?.tags);
     let pos = p?.lat != null ? { lat: Number(p.lat), lng: Number(p.lng) } : null;
     $('#cancelar', d).onclick = fecha;
     f.cnpj.addEventListener('input', () => { const v = R.soDigitos(f.cnpj.value); if (v.length === 14) f.cnpj.value = R.formataCnpj(v); });
@@ -1162,7 +1170,7 @@ function formPosto(p = null, op = {}) {
         const reg = {
           ...(editando ? { id: p.id } : {}), nome, cnpj: R.soDigitos(r.cnpj) || null, nome_fantasia: r.nome_fantasia.trim() || null,
           razao_social: r.razao_social.trim() || null, endereco: r.endereco.trim() || null, bandeira: r.bandeira.trim() || null,
-          lat: pos?.lat ?? null, lng: pos?.lng ?? null,
+          lat: pos?.lat ?? null, lng: pos?.lng ?? null, tags: tags.valores(),
         };
         const salvoP = await D.salvar('postos', reg);
         // Nome trocado: os abastecimentos com o nome antigo passam a usar o novo.
@@ -1175,7 +1183,7 @@ function formPosto(p = null, op = {}) {
         fecha(); await recarregar();
         if (!op.aninhado) render();
         op.aoSalvar?.(salvoP);
-        aviso('Posto salvo');
+        if (!semTags(salvoP)) aviso('Posto salvo');
       } catch (e) { aviso(/duplicate|unique/i.test(e.message) ? 'Já existe um posto com esse nome.' : e.message, true); btn.disabled = false; }
     };
   });
@@ -1405,7 +1413,7 @@ function formCorrida(x = {}) {
         km_inicio: kmIni, km_fim: kmFim, pedagio: part ? R.num(r.pedagio) || 0 : 0,
         origem: part ? (r.origem?.trim() || null) : null, ...paraBanco(part ? paradas.valores() : []),
         cliente: part ? (r.cliente?.trim() || null) : null, tipo: r.tipo?.trim() || null,
-        veiculo_id: r.veiculo_id || vId || null, obs: r.obs?.trim() || null, tags: T.daCorrida(tags.valores(), r.inicio),
+        veiculo_id: r.veiculo_id || vId || null, obs: r.obs?.trim() || null, tags: T.daCorrida(tags.valores(), { ...r, km: R.num(r.km) }),
       };
     }, x.orc && ((salvo) => D.guardar('orcamento', { ...x.orc, corrida_id: salvo.id, mediu })));
   });
@@ -1688,7 +1696,7 @@ async function copia(t) { try { await navigator.clipboard.writeText(t); aviso('O
 const corridaDo = (o) => (o.corrida_id ? E.corridas.find((c) => c.id === o.corrida_id) : null);
 const orcAbertos = () => E.orcamentos.filter((o) => !corridaDo(o)).sort((a, b) => (a.data + a.hora).localeCompare(b.data + b.hora));
 const orcLinha = (o) => `<li data-orc="${esc(o.id)}"><div class="ic corrida">${I.pessoa}</div>
-  <div class="det"><div class="t">${esc(o.cliente)}</div><div class="o">${esc([`${dataCurta(o.data)} às ${o.hora || '—'}${o.data < R.hojeLocal() ? ' (já passou)' : ''}`, [o.origem, ...(o.destinos || [])].filter(Boolean).join(' → ')].filter(Boolean).join(' · '))}</div></div>
+  <div class="det"><div class="t">${esc(o.cliente)}</div><div class="o">${esc([`${dataCurta(o.data)} às ${o.hora || '—'}${o.data < R.hojeLocal() ? ' (já passou)' : ''}`, [o.origem, ...(o.destinos || [])].filter(Boolean).join(' → ')].filter(Boolean).join(' · '))}</div>${etiquetas(o.tags)}</div>
   <div class="tot">${R.reais(o.preco)}</div></li>`;
 let todosOrc = false;
 function cartaoOrcamentos() {
@@ -1708,8 +1716,10 @@ function formGuardar(o) {
     ${campo('Cliente', `<input name="cliente" list="orc-clientes" autocomplete="off" maxlength="60" value="${esc(o.cliente || '')}">`)}
     <datalist id="orc-clientes">${clientes.map((c) => `<option value="${esc(c)}"></option>`).join('')}</datalist>
     ${campo('WhatsApp com DDD (opcional)', `<input name="telefone" type="tel" inputmode="tel" autocomplete="off" maxlength="20" placeholder="(11) 90000-0000" value="${esc(o.telefone || '')}">`)}
+    <div id="tags"></div>
     <div class="acoes"><button type="button" class="btn fantasma" id="g-cancela">Cancelar</button><button class="btn primario" id="g-ok">Guardar</button></div></form>`, (d) => {
     const f = $('form', d);
+    const tags = campoTags(d, 'orcamentos', o.tags || (o.idavolta ? ['Ida e volta'] : []));
     $('#g-cancela', d).onclick = fechar2;
     f.cliente.addEventListener('change', () => { const c = E.orcamentos.find((x) => x.telefone && x.cliente === f.cliente.value.trim()); if (c && !f.telefone.value) f.telefone.value = c.telefone; });
     f.onsubmit = async (ev) => {
@@ -1719,7 +1729,7 @@ function formGuardar(o) {
       if (telefoneBR(telefone) === null) return aviso('Confira o WhatsApp: use o DDD e o número.', true);
       const b = $('#g-ok', d); b.disabled = true;
       try {
-        const s = await D.guardar('orcamento', { ...o, cliente, telefone, criado_em: o.criado_em || new Date().toISOString() });
+        const s = await D.guardar('orcamento', { ...o, cliente, telefone, tags: tags.valores(), criado_em: o.criado_em || new Date().toISOString() });
         await recarregar().catch(() => { E.orcamentos = E.orcamentos.filter((x) => x.id !== s.id).concat(s); });
         fechar2(); render(); verOrcamento(s); aviso('Orçamento guardado');
       } catch (e) { aviso(e.message, true); b.disabled = false; }
@@ -1729,7 +1739,7 @@ function formGuardar(o) {
 function lancaOrcamento(o) {
   const cartao = o.forma !== 'avista';
   formCorrida({ app: 'Particular', data: o.data, inicio: o.hora, km: o.km, minutos: minPrevisto(o), valor: o.liquido, pago_usuario: cartao ? o.preco : null, pedagio: o.pedagio,
-    pagamento: cartao ? 'Cartão' : 'Pix', cliente: o.cliente, origem: o.origem, ...paraBanco(o.destinos || []), veiculo_id: o.veiculo_id, orc: o });
+    pagamento: cartao ? 'Cartão' : 'Pix', cliente: o.cliente, origem: o.origem, ...paraBanco(o.destinos || []), veiculo_id: o.veiculo_id, tags: o.tags, orc: o });
 }
 function verOrcamento(o) {
   if (!o) return;
@@ -1767,12 +1777,20 @@ function cartaoReal() {
       <div class="o">${r.km ? `${R.dec(r.km.previsto, 1)} → ${R.dec(r.km.real, 1)} km` : 'km não medido'} · ${r.min ? `${Math.round(r.min.previsto)} → ${Math.round(r.min.real)} min` : 'tempo não medido'}</div></div>
       <div class="tot">${r.km ? pct(r.km.dif) : '—'}<small>${r.min ? 'tempo ' + pct(r.min.dif) : ''}</small></div></li>`).join('')}</ul></section>`;
 }
+// Que tipo de pedido vira corrida.
+function cartaoOrcTags() {
+  const l = T.contaOrcamentos(E.orcamentos.map((o) => ({ tags: o.tags, fechou: !!corridaDo(o) }))); if (!l.length) return '';
+  return `<section class="cartao" id="orc-tags"><h3>Orçamentos por tag</h3><p class="mudo">Quantos orçamentos guardados viraram corrida.</p>
+    <ul class="calc-contas">${l.map((x) => `<li><span>${esc(x.tag)}</span><b>${x.fechados} de ${x.total} (${Math.round(x.fechados / x.total * 100)}%)</b></li>`).join('')}</ul></section>`;
+}
 function formLugar(l) {
   abrir(`<form class="pilha" novalidate><h2>Lugar salvo</h2>${campo('Nome', `<input name="nome" maxlength="60" value="${esc(l.nome)}">`)}
     <p class="mudo">${esc(l.endereco || '')} <a target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${+l.lat},${+l.lng}">Ver no Google Maps</a></p>
     <p class="fraco">Para mudar o ponto, use este nome no Tarifômetro, arraste o pino e salve de novo.</p>
+    <div id="tags"></div>
     <div class="acoes"><button type="button" class="btn perigo esq" id="apagar">Apagar</button><button type="button" class="btn fantasma" id="cancelar">Cancelar</button><button class="btn primario">Salvar</button></div></form>`, (d) => {
     const f = $('form', d);
+    const tags = campoTags(d, 'lugares', l.tags);
     $('#cancelar', d).onclick = fechar;
     $('#apagar', d).onclick = async () => {
       if (!await confirmar('Apagar lugar?', `"${l.nome}" sai da lista. As corridas já lançadas não mudam.`, 'Apagar')) return;
@@ -1783,7 +1801,7 @@ function formLugar(l) {
       const nome = f.nome.value.trim();
       if (!nome) return aviso('Informe o nome do lugar.', true);
       if (E.lugares.some((x) => x.id !== l.id && mesmoNome(x.nome, nome))) return aviso('Já existe um lugar com esse nome.', true);
-      try { await D.guardar('lugar', { ...l, nome }); await recarregar(); fechar(); render(); aviso('Alterado'); } catch (e) { aviso(e.message, true); }
+      try { await D.guardar('lugar', { ...l, nome, tags: tags.valores() }); await recarregar(); fechar(); render(); aviso('Alterado'); } catch (e) { aviso(e.message, true); }
     };
   });
 }

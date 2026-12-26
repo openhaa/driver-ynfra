@@ -112,7 +112,7 @@
     return { id: j.id, data: ini.slice(0, 10), ini, fim: local(j.fim), horas: Math.max(0, fim - t(j.inicio) - pausa) / 36e5,
       km: j.km_inicio != null && j.km_fim != null && j.km_fim >= j.km_inicio ? j.km_fim - j.km_inicio : null,
       odo_inicio: j.km_inicio ?? null, odo_fim: j.km_fim ?? null,
-      carro: nomeCarro(j.veiculo_id), motorista: quem(j.criado_por) };
+      carro: nomeCarro(j.veiculo_id), motorista: quem(j.criado_por), tags: T.daJornada(j.tags, ini) };
   });
   fontes.frota_despesas = () => {
     const ja = new Set(arquivo('drivvo_despesas').map((d) => d.data + '|' + (+d.valor).toFixed(2)));
@@ -189,7 +189,7 @@
         const { error } = await sb.from(tab).update({ ...conv(row), atualizado_em: new Date().toISOString() }).eq('id', id); if (error) throw error;
       } else {
         const nova = conv(row);
-        if (bruto[tab].some((x) => 'tags' in x)) nova.tags = tab === 'despesas' ? T.padrao(nova.tipo) : tab === 'corridas' ? T.daCorrida([], nova.inicio) : [];
+        if (bruto[tab].some((x) => 'tags' in x)) nova.tags = tab === 'despesas' ? T.padrao(nova.tipo) : tab === 'corridas' ? T.daCorrida([], nova) : [];
         const { error } = await sb.from(tab).insert(nova); if (error) throw error;
       }
       bruto[tab] = await tudo(tab);
@@ -206,7 +206,7 @@
     }
     mudou();
   }
-  // Grava as tags. itens: [{ id, tags, data, inicio, app }]; tabela: 'corridas' (id do painel), 'despesas' ou 'abastecimentos'.
+  // Grava as tags. itens: [{ id, tags, data, inicio, app }]; tabela: 'corridas' (id do painel), 'despesas', 'abastecimentos' ou 'jornadas'.
   window.painelSalvaTags = async (tabela, itens) => {
     const agora = new Date().toISOString(), certo = ({ error }) => { if (error) throw error; };
     const doArquivo = tabela === 'corridas' ? itens.filter((x) => !x.id.startsWith('m_')) : [];

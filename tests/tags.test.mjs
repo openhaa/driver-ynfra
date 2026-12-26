@@ -12,12 +12,23 @@ assert.deepEqual(T.padrao('IPVA / licenciamento'), ['IPVA', 'Imposto', 'Document
 assert.deepEqual(T.padrao('Multa'), ['Multa']);
 assert.deepEqual(T.padrao('Outro'), []);
 
+// Tags automáticas acompanham os dados.
 // Madrugada acompanha a hora de início, inclusive quando a hora é corrigida.
-assert.deepEqual(T.daCorrida(['Chuva'], '05:59'), ['Chuva', 'Madrugada']);
-assert.deepEqual(T.daCorrida(['Chuva', 'Madrugada'], '06:00'), ['Chuva']);
-assert.deepEqual(T.daCorrida(undefined, null), []);
+assert.deepEqual(T.daCorrida(['Chuva'], { inicio: '05:59' }), ['Chuva', 'Madrugada']);
+assert.deepEqual(T.daCorrida(['Chuva', 'Madrugada'], { inicio: '06:00' }), ['Chuva']);
+assert.deepEqual(T.daCorrida(undefined), []);
+assert.deepEqual(T.daCorrida(['Longa', 'curta'], { km: 3, data: '2026-12-25' }), ['Feriado', 'Curta']);
+assert.deepEqual(T.daCorrida([], { km: 20 }), ['Longa']);
+assert.deepEqual(T.daCorrida([], { km: 3.1 }), []);
+assert.deepEqual(T.daCorrida([], { km: 1, tipo: 'UberX (cancelada)' }), []);
+// Móveis de 2024 a 2026: Carnaval, Sexta-feira Santa e Corpus Christi.
+for (const d of ['2024-02-13', '2024-03-29', '2024-05-30', '2025-03-04', '2025-04-18', '2025-06-19', '2026-02-16', '2026-02-17', '2026-04-03', '2026-06-04', '2026-07-09', '2026-12-31']) assert.ok(T.ehFeriado(d), d);
+for (const d of ['2026-02-18', '2026-04-05', '2026-06-05', '2026-12-26', null]) assert.ok(!T.ehFeriado(d), String(d));
+assert.deepEqual(T.daJornada(['Feriado', 'Chuva'], '2026-12-26'), ['Chuva']);
+assert.deepEqual(T.comparaJornadas([{ recebido: 60, horas: 2, tags: ['Chuva'] }, { recebido: 40, horas: 2, tags: [] }]), [{ tag: 'Chuva', jornadas: 1, recebido: 60, por_hora: 30, dif_hora: 0.5 }]);
+assert.deepEqual(T.contaOrcamentos([{ tags: ['Empresa'], fechou: true }, { tags: ['Empresa'] }, {}]), [{ tag: 'Empresa', total: 2, fechados: 1 }]);
 
-assert.deepEqual(T.daCorrida(Array.from({ length: 10 }, (_, i) => 't' + i), '01:00').slice(-2), ['t8', 'Madrugada']);
+assert.deepEqual(T.daCorrida(Array.from({ length: 10 }, (_, i) => 't' + i), { inicio: '01:00' }).slice(-2), ['t8', 'Madrugada']);
 const muitas = Array.from({ length: 12 }, (_, i) => 'x' + i);
 assert.ok(T.sugere('corridas', [muitas, ['Madrugada']]).includes('Aeroporto'));
 assert.ok(!T.sugere('corridas', [['Madrugada']]).includes('Madrugada'));

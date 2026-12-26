@@ -29,7 +29,8 @@ A chave fica só no Supabase; nunca vai para o site nem para o GitHub.
 ## Tags
 Coluna `tags` (lista de textos, a primeira é a principal) em `despesas`, `corridas` e `abastecimentos`: `banco/011-tags.sql`.
 Corridas coletadas da Uber/99 não têm linha própria: as tags ficam em `painel_dados`, coleção `tags_corrida`, com o id da corrida.
-Nenhuma coleta, importação ou limpeza pode apagar essa coleção. "Madrugada" sai da hora de início (0h às 5h59). Regras em `js/tags.js`.
+Nenhuma coleta, importação ou limpeza pode apagar essa coleção. Jornadas e postos têm a mesma coluna (`banco/012-tags-jornadas-postos.sql`); lugares e orçamentos guardam `tags` dentro de `dados`.
+Automáticas: Madrugada (0h às 5h59), Feriado, Curta (até 3 km) e Longa (20 km ou mais). Regras em `js/tags.js`.
 
 ## Tarifômetro (calculadora de corrida particular)
 As contas ficam em `js/calculo.js` (custo do carro igual ao do painel, trânsito, taxas de cartão e preço).

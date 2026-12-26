@@ -422,10 +422,13 @@
     <p class="note" data-draw="jr-vazio" data-source="jornadas_resumo"></p>
     <div class="tablewrap">
       <table data-source="jornadas_f">
-        <thead><tr><th>Dia</th><th>Horário</th><th class="num">Horas</th><th class="num">Km</th><th class="num">Corridas</th><th class="num">Recebido</th><th class="num">R$/h</th><th class="num">Km vazio</th><th class="num">Lucro</th><th class="num">Lucro/h</th></tr></thead>
+        <thead><tr><th>Dia</th><th>Horário</th><th class="num">Horas</th><th class="num">Km</th><th class="num">Corridas</th><th class="num">Recebido</th><th class="num">R$/h</th><th class="num">Km vazio</th><th class="num">Lucro</th><th class="num">Lucro/h</th><th>Tags</th></tr></thead>
         <tbody data-draw="t-jorn"></tbody>
       </table>
     </div>
+    <h3 class="h3">Por tag</h3>
+    <p class="note">Ganho por hora trabalhada, contando a espera. "Diferença" compara com as jornadas sem a tag. "Feriado" entra sozinha.</p>
+    <div class="tablewrap"><table data-source="jornadas_tag" data-row-key="tag"><thead><tr><th data-field="tag">Tag</th><th class="num" data-field="jornadas">Jornadas</th><th class="num" data-field="recebido">Recebido</th><th class="num" data-field="por_hora">R$/h real</th><th class="num" data-field="dif_hora">Diferença</th></tr></thead><tbody data-draw="t-jtag"></tbody></table></div>
   </section>
 <section class="card" id="online">
     <h2>Tempo online na Uber</h2>
@@ -482,7 +485,7 @@
 </div>
 <section class="card" id="por-tag">
     <h2>Comparação por tag</h2>
-    <p class="note">Ganho das corridas com cada tag. "Diferença" compara com as corridas sem a tag, dentro dos mesmos filtros. Canceladas e bônus ficam fora. Para marcar, abra <button type="button" class="linkbtn" data-go="lista" data-alvo="lista">Corridas</button> e toque na coluna Tags. "Madrugada" (início das 0h às 5h59) entra sozinha.</p>
+    <p class="note">Ganho das corridas com cada tag. "Diferença" compara com as corridas sem a tag, dentro dos mesmos filtros. Canceladas e bônus ficam fora. Para marcar, abra <button type="button" class="linkbtn" data-go="lista" data-alvo="lista">Corridas</button> e toque na coluna Tags. Entram sozinhas: Madrugada (início das 0h às 5h59), Feriado, Curta (até 3 km) e Longa (20 km ou mais). A volta vazia não entra na conta.</p>
     <div class="tablewrap"><table data-source="por_tag" data-row-key="tag"><thead><tr><th data-field="tag">Tag</th><th class="num" data-field="corridas">Corridas</th><th class="num" data-field="recebido">Recebido</th><th class="num" data-field="por_hora">R$/h</th><th class="num" data-field="dif_hora">Diferença R$/h</th><th class="num" data-field="por_km">R$/km</th><th class="num" data-field="dif_km">Diferença R$/km</th></tr></thead><tbody data-draw="t-tag"></tbody></table></div>
   </section>
 <section class="card" id="dinamico">
@@ -876,16 +879,16 @@
     folha.addEventListener('click',e=>{if(e.target===folha||e.target.closest('[data-fecha]'))fecha();});
     document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!folha.hidden)fecha();});
     q('form').addEventListener('submit',async e=>{e.preventDefault();if(!salvar)return;const b=q('[type=submit]');b.disabled=true;
-      try{await salvar();fecha();}catch(x){console.error(x);const p=q('.fail-msg');p.hidden=false;p.textContent=/tags/.test(x.message||'')&&/column/.test(x.message)?'Falta rodar o arquivo banco/011-tags.sql no Supabase.':'Não foi possível salvar. Tente de novo.';}finally{b.disabled=false;}});
+      try{await salvar();fecha();}catch(x){console.error(x);const p=q('.fail-msg');p.hidden=false;p.textContent=/tags/.test(x.message||'')&&/column/.test(x.message)?'Falta rodar no Supabase os arquivos de tags da pasta banco (011 e 012).':'Não foi possível salvar. Tente de novo.';}finally{b.disabled=false;}});
     window.pmTagBt=(tabela,r)=>{const b=document.createElement('button'),tags=r.tags||[];b.type='button';b.className='tag-bt'+(tags.length?' tem':'');b.textContent=tags.join(', ')||'+ tag';b.title=tags.join(', ');
       b.setAttribute('aria-label',(tags.length?'Tags: '+tags.join(', '):'Sem tags')+'. Editar');b.onclick=()=>abre(tabela,r,b);return b;};
     const linhas=ds=>{const d=dash.data(ds);return d.status==='ok'?d.data:[];};
     function abre(tabela,r,b){volta=b;const corr=tabela==='corridas',dia=corr?linhas('corridas').filter(x=>x.data===r.data&&x.id!==r.id):[];
-      const listas=(corr?linhas('corridas'):linhas('lancados').filter(x=>x.col===tabela)).map(x=>x.tags);
+      const listas=(corr||tabela==='jornadas'?linhas(tabela):linhas('lancados').filter(x=>x.col===tabela)).map(x=>x.tags);
       const c=T.campo(q('#tags-campo'),{valores:r.tags||[],principal:tabela==='despesas',sugestoes:T.sugere(tabela,listas)});
-      q('#tags-de').textContent=[r.data.split('-').reverse().join('/'),r.inicio,corr?r.app:r.tipo,r.descricao,brl(corr?r.recebido:r.valor)].filter(Boolean).join(' · ');
+      q('#tags-de').textContent=[r.data.split('-').reverse().join('/'),r.inicio,corr?r.app:tabela==='jornadas'?'Jornada '+r.horario:r.tipo,r.descricao,brl(r.recebido??r.valor)].filter(Boolean).join(' · ');
       q('.fail-msg').hidden=true;const ck=q('#tags-dia');ck.checked=false;ck.parentElement.hidden=!dia.length;ck.nextElementSibling.textContent=dia.length===1?'Pôr as tags novas também na outra corrida desse dia':`Pôr as tags novas também nas outras ${dia.length} corridas desse dia`;
-      const item=(x,tags)=>({id:x.id,data:x.data,inicio:x.inicio,app:x.app,tags:corr?T.daCorrida(tags,x.inicio):tags});
+      const item=(x,tags)=>({id:x.id,data:x.data,inicio:x.inicio,app:x.app,tags:corr?T.daCorrida(tags,x):tabela==='jornadas'?T.daJornada(tags,x.data):tags});
       salvar=()=>{const l=c.valores(),novas=l.filter(t=>!(r.tags||[]).includes(t));
         return window.painelSalvaTags(tabela,[item(r,l),...(ck.checked&&novas.length?dia.map(x=>item(x,T.limpa([...(x.tags||[]),...novas]))):[])]);};
       folha.hidden=false;q('.sheet-x').focus();}
@@ -897,7 +900,7 @@
     return js.filter(j=>naSemana(j.data)&&(!p.ano||j.data.slice(0,4)===String(p.ano))&&(!p.mes||j.data.slice(5,7)===String(p.mes))&&(!p.carro||j.carro===p.carro)&&(!p.motorista||j.motorista===p.motorista)).map(j=>{
       const g=cs.filter(r=>{if(!r.inicio)return false;const t=r.data+' '+String(r.inicio).slice(0,5);return t>=j.ini&&t<=j.fim&&(!r.motorista||r.motorista===j.motorista);});
       const rec=g.reduce((t,r)=>t+r.recebido,0),kmc=g.reduce((t,r)=>t+r.km,0),hc=g.reduce((t,r)=>t+r.duracao_min,0)/60;const custo=ckm&&j.km!=null?j.km*ckm:null;
-      return {data:j.data,horario:j.ini.slice(11)+'–'+j.fim.slice(11),horas:+j.horas.toFixed(2),km:j.km,corridas:g.length,apps:[...new Set(g.map(r=>r.app))].join(', '),recebido:+rec.toFixed(2),km_corridas:+kmc.toFixed(1),
+      return {id:j.id,col:'jornadas',tags:j.tags,data:j.data,horario:j.ini.slice(11)+'–'+j.fim.slice(11),horas:+j.horas.toFixed(2),km:j.km,corridas:g.length,apps:[...new Set(g.map(r=>r.app))].join(', '),recebido:+rec.toFixed(2),km_corridas:+kmc.toFixed(1),
         km_vazio:j.km!=null?+Math.max(0,j.km-kmc).toFixed(1):null,pct_vazio:j.km?+Math.max(0,1-kmc/j.km).toFixed(4):null,pct_corrida:j.horas?+Math.min(1,hc/j.horas).toFixed(4):null,
         por_hora:j.horas?+(rec/j.horas).toFixed(2):null,custo:custo==null?null:+custo.toFixed(2),lucro:custo==null?null:+(rec-custo).toFixed(2),lucro_hora:custo!=null&&j.horas?+((rec-custo)/j.horas).toFixed(2):null};
     }).sort((a,b)=>a.data<b.data?1:a.data>b.data?-1:0);}});
@@ -1127,13 +1130,15 @@
   kpi('es-tot','espera','total',brl);kpi('es-pct','espera','pct_recebido',pct);kpi('es-n','espera','corridas',v=>num(v));kpi('es-pc','espera','pct_corridas',pct);kpi('es-med','espera','media',brl);kpi('es-max','espera','maior',brl);kpi('es-mes','espera','por_mes',brl);
   const tabela=(name,src,cols)=>dash.draw(name,(tb)=>{const d=dash.data(src);tb.replaceChildren();if(d.status==='loading')return;
     if(d.status!=='ok'){const tr=tb.insertRow();const td=tr.insertCell();td.colSpan=cols.length;td.className='fail';td.textContent='Esta tabela não carregou.';return;}
-    (d.data||[]).forEach(r=>{const tr=tb.insertRow();cols.forEach(([k,f,cls])=>{const td=tr.insertCell();if(cls)td.className=cls;if(k==='tags'){td.append(window.pmTagBt('corridas',r));return;}if(k==='cor'){if(r.cor){td.className='c-'+r.cor;const s=document.createElement('span');s.className='dot';td.append(s,{excelente:'Excelente',verde:'Boa',amarelo:'Média',vermelho:'Ruim'}[r.cor]);}else{td.className='note';td.textContent=r.motivo||'—';}return;}td.textContent=f?f(r[k]):(r[k]??'—');});});});
+    (d.data||[]).forEach(r=>{const tr=tb.insertRow();cols.forEach(([k,f,cls])=>{const td=tr.insertCell();if(cls)td.className=cls;if(k==='tags'){td.append(window.pmTagBt(r.col||'corridas',r));return;}if(k==='cor'){if(r.cor){td.className='c-'+r.cor;const s=document.createElement('span');s.className='dot';td.append(s,{excelente:'Excelente',verde:'Boa',amarelo:'Média',vermelho:'Ruim'}[r.cor]);}else{td.className='note';td.textContent=r.motivo||'—';}return;}td.textContent=f?f(r[k]):(r[k]??'—');});});});
   tabela('t-app','por_app',[['app'],['corridas',v=>num(v),'num'],['recebido',brl,'num'],['por_hora',brl,'num'],['por_km',brl,'num'],['taxa_pct',pct,'num']]);
   tabela('t-carro','por_carro',[['carro'],['corridas',v=>num(v),'num'],['recebido',brl,'num'],['km',v=>num(v),'num'],['por_hora',brl,'num'],['por_km',brl,'num']]);
   kpi('jr-ph','jornadas_resumo','por_hora',v=>v==null?'—':brl(v));kpi('jr-lh','jornadas_resumo','lucro_hora',v=>v==null?'—':brl(v));kpi('jr-vz','jornadas_resumo','pct_vazio',pct);
   kpi('jr-vzk','jornadas_resumo','km_vazio',v=>v==null?'—':num(v,0)+' km');kpi('jr-h','jornadas_resumo','horas',v=>v==null?'—':num(v,1)+' h');kpi('jr-n','jornadas_resumo','jornadas',v=>num(v));kpi('jr-hm','jornadas_resumo','horas_media',v=>v==null?'—':num(v,1)+' h');
   dash.draw('jr-vazio',(el)=>{const d=dash.data('jornadas_resumo');const n=d.status==='ok'&&d.data&&d.data[0]?d.data[0].jornadas:null;el.textContent=n===0?'Nenhuma jornada ainda. No site, toque em Iniciar quando começar a trabalhar e em Encerrar quando parar.':'';el.hidden=n!==0;});
-  tabela('t-jorn','jornadas_f',[['data',v=>v?v.slice(8,10)+'/'+v.slice(5,7):'—'],['horario'],['horas',v=>num(v,1),'num'],['km',v=>v==null?'—':num(v),'num'],['corridas',v=>num(v),'num'],['recebido',brl,'num'],['por_hora',brl,'num'],['km_vazio',v=>v==null?'—':num(v,0),'num'],['lucro',v=>v==null?'—':brl(v),'num'],['lucro_hora',v=>v==null?'—':brl(v),'num']]);
+  tabela('t-jorn','jornadas_f',[['data',v=>v?v.slice(8,10)+'/'+v.slice(5,7):'—'],['horario'],['horas',v=>num(v,1),'num'],['km',v=>v==null?'—':num(v),'num'],['corridas',v=>num(v),'num'],['recebido',brl,'num'],['por_hora',brl,'num'],['km_vazio',v=>v==null?'—':num(v,0),'num'],['lucro',v=>v==null?'—':brl(v),'num'],['lucro_hora',v=>v==null?'—':brl(v),'num'],['tags']]);
+  dash.calc('jornadas_tag',{title:'Jornadas por tag',description:'Recebido por hora trabalhada das jornadas com cada tag, comparado com as jornadas sem ela, dentro dos filtros.',inputs:['jornadas_f'],fn:(js)=>window.dryverTags.comparaJornadas(js)});
+  tabela('t-jtag','jornadas_tag',[['tag'],['jornadas',v=>num(v),'num'],['recebido',brl,'num'],['por_hora',brl,'num'],['dif_hora',v=>v==null?'—':(v>0?'+':'')+pct(v),'num']]);
 
   kpi('k-tm','kpis','tempo_medio',v=>num(v,1)+' min');kpi('k-kmm','kpis','km_medio',v=>num(v,1)+' km');
   kpi('d-tot','dinamico','total',brl);kpi('d-pr','dinamico','pct_recebido',pct);kpi('d-pc','dinamico','pct_corridas',pct);kpi('d-n','dinamico','corridas',v=>num(v));kpi('d-med','dinamico','media',brl);
@@ -1372,10 +1377,10 @@
 (function(){
   const {brl,num}=window.pmFmt;const dt=s=>s?s.split('-').reverse().join('/'):'—';
   const minDe=t=>{const [h,m]=(t||'').split(':').map(Number);return h*60+m;};
-  dash.calc('corridas',{title:'Todas as corridas',description:'Corridas do arquivo (planilha + arquivo oficial da Uber + coleta diária) mais as corridas particulares lançadas no painel. Lançadas: duração = término − início (passando da meia-noite soma 24 h); recebido = valor cobrado + gorjeta.',inputs:['corridas_arquivo','corridas_manuais','tags_corrida'],fn:(arq,man,tgs)=>{const T=window.dryverTags;const postas=new Map(tgs.map(t=>[t.id,t.tags])),da99=new Map((man||[]).filter(r=>r.app==='99').map(r=>[r.data+'|'+r.inicio,r.tags]));const tagsArq=a=>T.daCorrida(postas.get(a.id)||(a.app==='99'&&da99.get(a.data+'|'+a.inicio))||[],a.inicio);const ja=new Set(arq.filter(a=>a.app==='99').map(a=>a.data+'|'+a.inicio));return arq.map(a=>({...a,tags:tagsArq(a)})).concat((man||[]).filter(r=>r.data&&r.inicio&&!(r.app==='99'&&ja.has(r.data+'|'+r.inicio))).map(r=>{
+  dash.calc('corridas',{title:'Todas as corridas',description:'Corridas do arquivo (planilha + arquivo oficial da Uber + coleta diária) mais as corridas particulares lançadas no painel. Lançadas: duração = término − início (passando da meia-noite soma 24 h); recebido = valor cobrado + gorjeta.',inputs:['corridas_arquivo','corridas_manuais','tags_corrida'],fn:(arq,man,tgs)=>{const T=window.dryverTags;const postas=new Map(tgs.map(t=>[t.id,t.tags])),da99=new Map((man||[]).filter(r=>r.app==='99').map(r=>[r.data+'|'+r.inicio,r.tags]));const tagsArq=a=>T.daCorrida(postas.get(a.id)||(a.app==='99'&&da99.get(a.data+'|'+a.inicio))||[],a);const ja=new Set(arq.filter(a=>a.app==='99').map(a=>a.data+'|'+a.inicio));return arq.map(a=>({...a,tags:tagsArq(a)})).concat((man||[]).filter(r=>r.data&&r.inicio&&!(r.app==='99'&&ja.has(r.data+'|'+r.inicio))).map(r=>{
     let dur=minDe(r.fim)-minDe(r.inicio);if(!(dur>=0))dur+=24*60;if(!isFinite(dur))dur=0;const v=+r.valor||0,g=+r.gorjeta||0;
     return {id:'m_'+r.id,data:r.data,dia_semana:new Date(r.data+'T12:00:00').getDay(),hora:+r.inicio.slice(0,2),inicio:r.inicio,duracao_min:dur,km:+r.km||0,motorista:r.motorista||'André',carro:r.carro||'Versa',app:r.app||'Particular',tipo:r.tipo||(r.app==='LalaMove'?'LalaMove':r.app==='99'?'99Pop':'Particular'),
-      pagamento:r.pagamento||'Pix',pago_usuario:+r.pago_usuario||v+g,tarifa:v,taxa_app:+r.pago_usuario>v?+(r.pago_usuario-v).toFixed(2):0,dinamico:0,promocao:0,pedagio:0,prioridade:0,espera:0,deslocamento:0,adic_combustivel:0,gorjeta:g,pedagio_gasto:+r.pedagio||0,recebido:+(v+g).toFixed(2),fonte:'painel',tags:T.daCorrida(r.tags,r.inicio)};}));}});
+      pagamento:r.pagamento||'Pix',pago_usuario:+r.pago_usuario||v+g,tarifa:v,taxa_app:+r.pago_usuario>v?+(r.pago_usuario-v).toFixed(2):0,dinamico:0,promocao:0,pedagio:0,prioridade:0,espera:0,deslocamento:0,adic_combustivel:0,gorjeta:g,pedagio_gasto:+r.pedagio||0,recebido:+(v+g).toFixed(2),fonte:'painel',tags:T.daCorrida(r.tags,r)};}));}});
   const opts=(name,src)=>dash.draw(name,(sel)=>{const d=dash.data(src);const cur=sel.value;const vals=d.status==='ok'?d.data.filter(v=>v.ativo!=='nao').map(v=>v.nome):[];sel.replaceChildren(...vals.map(v=>new Option(v,v)));if(cur&&vals.includes(cur))sel.value=cur;});
   opts('cp-veic','veiculos');opts('cp-mot','motoristas');
   dash.draw('cp-clientes',(dl)=>{const d=dash.data('corridas_manuais');dl.replaceChildren(...(d.status==='ok'?[...new Set(d.data.map(r=>r.cliente).filter(Boolean))].sort():[]).map(c=>{const o=document.createElement('option');o.value=c;return o;}));});
