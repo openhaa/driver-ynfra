@@ -1,5 +1,6 @@
 import * as R from './regras.js';
 import * as D from './dados.js';
+import './tags.js';
 import { criaConferencia } from './mapa.js';
 import { mesmoNome } from './rota.js';
 import { versaoNova, atualiza, retoma } from './versao.js';
@@ -9,12 +10,13 @@ import { PEDAGIOS, PEDAGIOS_EM } from './pedagios.js';
 import { criaParadas, paraBanco, destinosDe, trajetoDe } from './paradas.js';
 import { FORMAS, textoOrcamento, telefoneBR, linkWhats, minPrevisto, compara, resumoReal, pct } from './orcamentos.js';
 
+const T = globalThis.dryverTags;
 const $ = (s, el = document) => el.querySelector(s);
 const app = $('#app');
 const dlg = $('#dialogo');
 let coletandoAqui = '';  // texto do andamento enquanto este navegador coleta pela extensão
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const E = { usuario: null, veiculos: [], abastecimentos: [], despesas: [], corridas: [], postos: [], postosAtivo: false, jornadas: [], jornadasAtivo: false, coleta: null, aConfirmar: [], lugares: [], orcamentos: [], aba: 'inicio', filtroTipo: 'tudo', filtroMes: R.mesDe(R.hojeLocal()) };
+const E = { usuario: null, veiculos: [], abastecimentos: [], despesas: [], corridas: [], postos: [], postosAtivo: false, jornadas: [], jornadasAtivo: false, coleta: null, aConfirmar: [], lugares: [], orcamentos: [], aba: 'inicio', filtroTipo: 'tudo', filtroTag: '', filtroMes: R.mesDe(R.hojeLocal()) };
 
 // ---------- ícones ----------
 const ic = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -127,6 +129,8 @@ function ligarPagamento(f) {
   s.addEventListener('change', () => { i.hidden = s.value !== '__nova'; if (!i.hidden) i.focus(); });
 }
 const pagamentoDe = (r) => (r.pagamento === '__nova' ? (r.pagamento_nova || '').trim() : r.pagamento) || null;
+// Campo de tags do formulário: as já usadas nessa tabela vêm antes das sugestões.
+const campoTags = (d, tabela, valores, principal = false) => T.campo($('#tags', d), { valores, principal, sugestoes: T.sugere(tabela, E[tabela].map((x) => x.tags)) });
 const leForm = (f) => Object.fromEntries(new FormData(f).entries());
 
 // ---------- dados ----------
@@ -189,7 +193,7 @@ function itemHtml(it) {
   const sinal = it.t === 'corrida' ? '+' : '−';
   const icone = it.t === 'abast' && R.ehEletrico(x.combustivel) ? I.raio : TIPOS[it.t].ic;
   return `<li data-t="${it.t}" data-id="${x.id}"><div class="ic ${cls}">${icone}</div>
-    <div class="det"><div class="t">${esc(t)}</div><div class="o">${esc(o) || '&nbsp;'}</div></div>
+    <div class="det"><div class="t">${esc(t)}</div><div class="o">${esc(o) || '&nbsp;'}</div>${x.tags?.length ? `<div class="tags-item">${x.tags.map((g) => `<span>${esc(g)}</span>`).join('')}</div>` : ''}</div>
     <div class="tot">${sinal} ${R.reais(it.valor)}${sub ? `<small>${esc(sub)}</small>` : ''}</div></li>`;
 }
 // Mostra quem lançou quando não foi a pessoa logada (ex.: Lenita).
@@ -602,12 +606,15 @@ function confereDinheiro() {
 
 function telaHistorico() {
   const meses = [...new Set([R.mesDe(R.hojeLocal()), ...todosItens().map((i) => R.mesDe(i.data))])].sort().reverse();
-  const itens = todosItens().filter((i) => (E.filtroTipo === 'tudo' || i.t === E.filtroTipo) && (E.filtroMes === 'todos' || R.mesDe(i.data) === E.filtroMes));
+  const tags = T.usadas(todosItens().map((i) => i.x.tags)).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  if (!tags.includes(E.filtroTag)) E.filtroTag = '';
+  const itens = todosItens().filter((i) => (!E.filtroTag || i.x.tags?.includes(E.filtroTag)) && (E.filtroTipo === 'tudo' || i.t === E.filtroTipo) && (E.filtroMes === 'todos' || R.mesDe(i.data) === E.filtroMes));
   const tot = (t) => itens.filter((i) => i.t === t && i.t !== 'jornada').reduce((s, i) => s + i.valor, 0);
   casca(`
     <div class="filtros">
       <select id="f-mes"><option value="todos">Todos os meses</option>${meses.map((m) => `<option value="${m}" ${m === E.filtroMes ? 'selected' : ''}>${esc(nomeMes(m))}</option>`).join('')}</select>
       <select id="f-tipo">${[['tudo', 'Tudo'], ['abast', 'Abastecimentos'], ['corrida', 'Corridas'], ['despesa', 'Despesas'], ['jornada', 'Jornadas']].map(([k, n]) => `<option value="${k}" ${k === E.filtroTipo ? 'selected' : ''}>${n}</option>`).join('')}</select>
+      ${tags.length ? `<select id="f-tag" aria-label="Tag"><option value="">Todas as tags</option>${opcoes(tags, E.filtroTag)}</select>` : ''}
     </div>
     <div class="grade-3" style="margin-bottom:12px">
       <div class="metrica"><div class="rotulo">Combustível</div><div class="valor" style="font-size:1rem">${R.reais(tot('abast'))}</div></div>
@@ -618,6 +625,7 @@ function telaHistorico() {
     <section class="cartao">${listaAgrupada(itens)}</section>`);
   $('#f-mes').onchange = (e) => { E.filtroMes = e.target.value; render(); };
   $('#f-tipo').onchange = (e) => { E.filtroTipo = e.target.value; render(); };
+  $('#f-tag')?.addEventListener('change', (e) => { E.filtroTag = e.target.value; render(); });
 }
 
 function telaAjustes() {
@@ -772,7 +780,7 @@ const corridaDoPrint = (c, appNome, veiculo_id) => {
     app: appNome, data: c.data, inicio: c.inicio, minutos: minutos != null ? Math.round(minutos) : null,
     fim: c.fim || (minutos != null ? R.somaHora(c.inicio, minutos) : null), km: c.km ?? null, valor: c.valor,
     gorjeta: c.gorjeta || 0, pago_usuario: c.pago_usuario ?? null, pagamento: c.pagamento || 'Pelo app', tipo: c.categoria || null,
-    veiculo_id, obs: 'lido do print',
+    veiculo_id, obs: 'lido do print', tags: T.daCorrida([], c.inicio),
   };
 };
 const jaLancada = (c, appNome) => E.corridas.some((z) => z.app === appNome && z.data === c.data && String(z.inicio).slice(0, 5) === c.inicio);
@@ -824,7 +832,8 @@ function ligarRodape(d, t, x, montarRegistro, depois = null) {
       let msg = x?.id ? 'Alterado' : 'Salvo';
       if (t === 'abast') { const c = consumosCache()[salvo.id]; if (c) msg += ` · ${R.dec(c.kml, 1)} ${R.unidadeConsumo(salvo.combustivel)}`; }
       if (semVinculo) aviso('Corrida salva, mas o orçamento não foi atualizado. Apague-o na tela inicial.', true);
-      else if (t === 'corrida' && salvo._perdidas?.length) aviso('Corrida salva, mas o banco não guardou: ' + salvo._perdidas.join(', ') + '. Falta rodar os arquivos 008 a 010 da pasta banco no Supabase.', true);
+      else if (t === 'corrida' && salvo._perdidas?.length) aviso('Corrida salva, mas o banco não guardou: ' + salvo._perdidas.join(', ') + '. Falta rodar os arquivos 008 a 011 da pasta banco no Supabase.', true);
+      else if (salvo._perdidas?.includes('tags')) aviso('Salvo, mas sem as tags. Falta rodar o arquivo banco/011-tags.sql no Supabase.', true);
       else aviso(msg);
     } catch (e) { console.error(e); aviso(e.message || 'Não foi possível salvar.', true); btn.disabled = false; }
   };
@@ -888,6 +897,7 @@ function formAbast(x = null, op = {}) {
     <div class="posto-info" id="posto-info"></div>
     ${!rec && meusPostos.length ? `<div class="campo"><span>Seus postos</span><div class="chips" id="meus-postos">${meusPostos.map((p) => `<button type="button" class="btn pequeno fantasma" data-p="${esc(p.nome)}">${esc(p.nome)}</button>`).join('')}</div></div>` : ''}
     ${campoPagamento(['Pix', 'Débito', 'Crédito', 'Dinheiro', 'Crédito + Dinheiro'], x?.pagamento)}
+    <div id="tags"></div>
     <details class="mais" ${x?.obs ? 'open' : ''}><summary>Mais detalhes</summary><div class="pilha">
       ${campo('Observação', `<textarea name="obs">${esc(x?.obs || '')}</textarea>`)}
     </div></details>
@@ -965,6 +975,7 @@ function formAbast(x = null, op = {}) {
       indica();
     }
 
+    const tags = campoTags(d, 'abastecimentos', x?.tags);
     // ----- posto -----
     // Posição do abastecimento: no novo vem do GPS; na edição fica a que foi gravada na hora.
     const salvo = x?.lat != null ? { lat: Number(x.lat), lng: Number(x.lng), precisao: x.precisao } : null;
@@ -1086,7 +1097,7 @@ function formAbast(x = null, op = {}) {
         preco_litro: c.preco_litro, litros: c.litros, tanque_cheio: !!r.tanque_cheio,
         // valor = o que foi pago (total da bomba menos o desconto); o desconto fica guardado à parte.
         valor: Math.round((c.valor - (R.num(r.desconto) || 0)) * 100) / 100, desconto: R.num(r.desconto) || 0,
-        posto, pagamento: pagamentoDe(r), obs: r.obs?.trim() || null,
+        posto, pagamento: pagamentoDe(r), obs: r.obs?.trim() || null, tags: tags.valores(),
         ...(E.postosAtivo ? { posto_id: postoId } : {}),
         ...(!x && local ? { lat: local.lat, lng: local.lng, precisao: local.precisao ?? null } : {}),
       };
@@ -1215,6 +1226,7 @@ function formCorrida(x = {}) {
       ${campo('Pedágio R$ (gasto)', `<input name="pedagio" inputmode="numeric" data-moeda value="${Number(x.pedagio) ? R.dec(x.pedagio, 2) : ''}">`)}
       ${campo('Cliente', `<input name="cliente" value="${esc(x.cliente || '')}">`)}
     </div>
+    <div id="tags"></div>
     <details class="mais" ${x.pago_usuario || x.tipo || x.obs ? 'open' : ''}><summary>Mais detalhes</summary><div class="pilha">
       ${campo('Pago pelo passageiro R$ (a taxa do app é a diferença)', `<input name="pago_usuario" inputmode="numeric" data-moeda value="${x.pago_usuario != null ? R.dec(x.pago_usuario, 2) : ''}">`)}
       ${campo('Categoria', `<input name="tipo" placeholder="Pop, Pop Expresso, Comfort…" value="${esc(x.tipo || '')}">`)}
@@ -1224,6 +1236,7 @@ function formCorrida(x = {}) {
     ${rodape(editando ? x : null)}</form>`, (d) => {
     const f = $('form', d);
     const particular = () => f.app.value === 'Particular';
+    const tags = campoTags(d, 'corridas', x.tags);
     const paradas = criaParadas($('#paradas', d), { lista: 'lista-lugares', valores: destinosDe(x), dica: 'endereço, lugar ou coordenada', achados: true, aoMudar: (tipo, l) => mudouLugar(tipo, l) });
     // ----- estimativa pela rota: completa km e minutos que estiverem vazios; o que foi digitado fica -----
     const origem = { campo: f.origem, achado: $('#achou-origem', d), rotulo: 'Origem', ponto: null };
@@ -1392,7 +1405,7 @@ function formCorrida(x = {}) {
         km_inicio: kmIni, km_fim: kmFim, pedagio: part ? R.num(r.pedagio) || 0 : 0,
         origem: part ? (r.origem?.trim() || null) : null, ...paraBanco(part ? paradas.valores() : []),
         cliente: part ? (r.cliente?.trim() || null) : null, tipo: r.tipo?.trim() || null,
-        veiculo_id: r.veiculo_id || vId || null, obs: r.obs?.trim() || null,
+        veiculo_id: r.veiculo_id || vId || null, obs: r.obs?.trim() || null, tags: T.daCorrida(tags.valores(), r.inicio),
       };
     }, x.orc && ((salvo) => D.guardar('orcamento', { ...x.orc, corrida_id: salvo.id, mediu })));
   });
@@ -1797,6 +1810,7 @@ function formDespesa(x = null) {
     <div class="grade-2">${campo('Data', `<input type="date" name="data" required value="${x?.data || R.hojeLocal()}">`)}${campo('Hora', `<input type="time" name="hora" value="${x ? horaDespesa(x) : R.horaLocal(new Date())}">`)}</div>
     ${campo('Valor R$', `<input name="valor" inputmode="numeric" data-moeda required value="${x?.valor != null ? R.dec(x.valor, 2) : ''}">`)}
     ${campo('Descrição', `<input name="descricao" placeholder="ex.: troca de pastilhas" value="${esc(x?.descricao || '')}">`)}
+    <div id="tags"></div>
     <details class="mais" ${x?.odometro || x?.local ? 'open' : ''}><summary>Mais detalhes</summary><div class="pilha">
       ${selVeiculo(vId)}
       ${campo('Odômetro (km)', `<input name="odometro" inputmode="numeric" value="${x?.odometro ?? ''}">`)}
@@ -1806,6 +1820,13 @@ function formDespesa(x = null) {
     const f = $('form', d);
     const ajusta = () => { $('#bloco-alim', d).hidden = f.querySelector('input[name=tipo]:checked')?.value !== 'Alimentação'; };
     f.querySelectorAll('input[name=tipo]').forEach((i) => i.addEventListener('change', ajusta)); ajusta();
+    // Trocar o tipo troca as tags que vieram com ele; as que a pessoa pôs ficam.
+    const tipoAtual = () => { const t = f.querySelector('input[name=tipo]:checked')?.value; return t === 'Alimentação' ? `Alimentação: ${f.querySelector('input[name=alim]:checked')?.value || 'Comida'}` : t; };
+    let tipoTags = tipoAtual();
+    const tags = campoTags(d, 'despesas', x ? x.tags : T.padrao(tipoTags), true);
+    const tagsPara = (tipo) => { const de = T.padrao(tipoTags); return T.limpa([...T.padrao(tipo), ...tags.valores().filter((t) => !de.includes(t))]); };
+    const trocaTags = () => { const t = tipoAtual(); if (t !== tipoTags) { tags.define(tagsPara(t)); tipoTags = t; } };
+    f.querySelectorAll('input[name=tipo], input[name=alim]').forEach((i) => i.addEventListener('change', trocaTags));
     // ----- itens da alimentação à mão (quantidade + unidade + tipo); escreve a descrição "2× Salgado, 0,206 kg Doce" -----
     const iaBox = $('#ia-linhas', d);
     const catAtual = () => f.querySelector('input[name=alim]:checked')?.value || 'Comida';
@@ -1850,7 +1871,7 @@ function formDespesa(x = null) {
       const faltam = nota.itens.filter((i) => !i.categoria).length;
       const g = R.agrupaAlimentos(nota.itens.filter((i) => i.categoria), nota.valor);
       const cats = Object.keys(g);
-      if (cats.length === 1) { const c = f.querySelector(`input[name=alim][value="${cats[0]}"]`); if (c) c.checked = true; }
+      if (cats.length === 1) { const c = f.querySelector(`input[name=alim][value="${cats[0]}"]`); if (c) { c.checked = true; trocaTags(); } }
       const sep = $('#sep-nota', d);
       if (sep) sep.closest('label').hidden = cats.length < 2;
       $('#res-nota', d).textContent = faltam ? `Falta dizer o que é ${faltam === 1 ? '1 item' : faltam + ' itens'} marcado${faltam === 1 ? '' : 's'} com "?".`
@@ -1905,19 +1926,19 @@ function formDespesa(x = null) {
         if (!r.data) { aviso('Informe a data.', true); return null; }
         if (cats.length > 1 && $('#sep-nota', d)?.checked) {
           // grava a bebida aqui e devolve a comida para o salvamento normal
-          await D.salvar('despesas', { ...base, tipo: 'Alimentação: Bebida', valor: g.Bebida.valor, descricao: g.Bebida.tipos.join(', ') || null });
-          return { ...base, tipo: 'Alimentação: Comida', valor: g.Comida.valor, descricao: g.Comida.tipos.join(', ') || null };
+          await D.salvar('despesas', { ...base, tipo: 'Alimentação: Bebida', tags: tagsPara('Alimentação: Bebida'), valor: g.Bebida.valor, descricao: g.Bebida.tipos.join(', ') || null });
+          return { ...base, tipo: 'Alimentação: Comida', tags: tagsPara('Alimentação: Comida'), valor: g.Comida.valor, descricao: g.Comida.tipos.join(', ') || null };
         }
         const cat = cats.length === 1 ? cats[0] : (r.alim || 'Comida');
         const tipos = [...new Set(Object.values(g).flatMap((x) => x.tipos))];
-        return { ...base, tipo: 'Alimentação: ' + cat, valor: R.num(r.valor) ?? nota.valor, descricao: r.descricao?.trim() || tipos.join(', ') || null };
+        return { ...base, tipo: 'Alimentação: ' + cat, tags: tags.valores(), valor: R.num(r.valor) ?? nota.valor, descricao: r.descricao?.trim() || tipos.join(', ') || null };
       }
       if (r.tipo === 'Alimentação') r.tipo = 'Alimentação: ' + (r.alim || 'Comida');
       const valor = R.num(r.valor);
       if (!r.data || valor == null) { aviso('Informe a data e o valor.', true); return null; }
       return {
         tipo: r.tipo, data: r.data, hora: r.hora || null, valor, descricao: r.descricao?.trim() || null, veiculo_id: r.veiculo_id || vId || null,
-        odometro: R.num(r.odometro) != null ? Math.round(R.num(r.odometro)) : null, local: r.local?.trim() || null,
+        odometro: R.num(r.odometro) != null ? Math.round(R.num(r.odometro)) : null, local: r.local?.trim() || null, tags: tags.valores(),
       };
     });
   });

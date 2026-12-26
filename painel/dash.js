@@ -17,10 +17,11 @@
   let bruto = { painel: [], veiculos: [], abastecimentos: [], despesas: [], corridas: [] };
   let estado = 'loading', erro = '', carregadoEm = 0;
 
+  const T = window.dryverTags;
   async function tudo(tabela) {
     const out = [];
     for (let de = 0; ; de += 1000) {
-      const { data, error } = await sb.from(tabela).select('*').range(de, de + 999);
+      const { data, error } = await sb.from(tabela).select('*').order(tabela === 'painel_dados' ? 'colecao' : 'id').order('id').range(de, de + 999);
       if (error) throw new Error(tabela + ': ' + error.message);
       out.push(...data);
       if (data.length < 1000) return out;
@@ -80,13 +81,26 @@
   Object.entries(COLECOES).forEach(([ds, col]) => {
     fontes[ds] = () => bruto.painel.filter((r) => r.colecao === col).map((r) => ({ id: r.id, ...r.dados }));
   });
+  // Tags: as linhas do histórico do Drivvo usam as da linha igual no site; sem o banco/011, valem as do tipo.
+  const tagsDespesa = (d, tipo) => (d && Array.isArray(d.tags) ? d.tags : T.padrao(tipo));
+  const chaveDespesa = (d) => d.data + '|' + (+d.valor).toFixed(2);
+  fontes.drivvo_despesas = () => {
+    const site = new Map(bruto.despesas.map((d) => [chaveDespesa(d), d]));
+    return arquivo('drivvo_despesas').map((d) => ({ ...d, tags: tagsDespesa(site.get(chaveDespesa(d)), d.categoria) }));
+  };
+  fontes.abastecimentos = () => {
+    const site = new Map(bruto.abastecimentos.filter((a) => a.odometro).map((a) => [a.odometro, a]));
+    return arquivo('abastecimentos').map((a) => ({ ...a, tags: site.get(a.odometro)?.tags || [] }));
+  };
+  // Tags das corridas coletadas: guardadas à parte, pelo id, porque a coleta regrava os blocos de corridas.
+  fontes.tags_corrida = () => bruto.painel.filter((r) => r.colecao === 'tags_corrida').map((r) => ({ id: r.id, tags: r.dados.tags || [] }));
   // Abastecimentos e despesas lançados no site (o histórico do Drivvo continua vindo do arquivo).
   fontes.frota_abastecimentos = () => {
     const odos = new Set(arquivo('abastecimentos').map((a) => a.odometro).filter(Boolean));
     return bruto.abastecimentos.filter((a) => a.fonte !== 'drivvo' && !(a.odometro && odos.has(a.odometro))).map((a) => ({
       id: a.id, data: a.data, veiculo: nomeCarro(a.veiculo_id), motorista: quem(a.criado_por), combustivel: comb(a.combustivel, COMB_PAINEL),
       valor: +a.valor || 0, litros: a.combustivel === 'Elétrico' ? 0 : (+a.litros || 0), odometro: a.odometro || null, cheio: a.tanque_cheio === false ? 'nao' : 'sim',
-      posto: a.posto || null, pagamento: a.pagamento || null, obs: a.combustivel === 'Elétrico' ? ['Recarga ' + (+a.litros || 0) + ' kWh', a.obs].filter(Boolean).join(' · ') : (a.obs || null),
+      posto: a.posto || null, pagamento: a.pagamento || null, obs: a.combustivel === 'Elétrico' ? ['Recarga ' + (+a.litros || 0) + ' kWh', a.obs].filter(Boolean).join(' · ') : (a.obs || null), tags: a.tags || [],
     }));
   };
   // Jornadas marcadas no site (Iniciar/Encerrar), só as encerradas. Horários no fuso do aparelho.
@@ -104,7 +118,7 @@
     const ja = new Set(arquivo('drivvo_despesas').map((d) => d.data + '|' + (+d.valor).toFixed(2)));
     return bruto.despesas.filter((d) => d.fonte !== 'drivvo' && !ja.has(d.data + '|' + (+d.valor).toFixed(2))).map((d) => ({
       id: d.id, data: d.data, veiculo: nomeCarro(d.veiculo_id), tipo: SERVICOS.includes(d.tipo) ? 'servico' : 'despesa',
-      categoria: d.tipo, descricao: d.descricao || null, valor: +d.valor || 0, odometro: d.odometro || null,
+      categoria: d.tipo, descricao: d.descricao || null, valor: +d.valor || 0, odometro: d.odometro || null, tags: tagsDespesa(d, d.tipo),
     }));
   };
   // Pedágio pago numa corrida entra junto com os da NuTag. Se a fatura já trouxe esse valor
@@ -127,7 +141,7 @@
       minutos: c.minutos ?? null, km_inicio: c.km_inicio != null ? +c.km_inicio : null, km_fim: c.km_fim != null ? +c.km_fim : null, pedagio: +c.pedagio || 0, origem: c.origem || null, destino: c.destino || null, paradas: Array.isArray(c.paradas) ? c.paradas : [],
       km: c.km != null ? +c.km : null, valor: +c.valor || 0, gorjeta: +c.gorjeta || 0, pago_usuario: c.pago_usuario != null ? +c.pago_usuario : null,
       pagamento: c.pagamento || null, app: c.app === 'Lalamove' ? 'LalaMove' : c.app, tipo: c.tipo || null, cliente: c.cliente || null,
-      carro: nomeCarro(c.veiculo_id), motorista: c.motorista || quem(c.criado_por), obs: c.obs || null,
+      carro: nomeCarro(c.veiculo_id), motorista: c.motorista || quem(c.criado_por), obs: c.obs || null, tags: c.tags || [],
     };
   });
 
@@ -174,7 +188,9 @@
       } else if (ehUuid(id)) {
         const { error } = await sb.from(tab).update({ ...conv(row), atualizado_em: new Date().toISOString() }).eq('id', id); if (error) throw error;
       } else {
-        const { error } = await sb.from(tab).insert(conv(row)); if (error) throw error;
+        const nova = conv(row);
+        if (bruto[tab].some((x) => 'tags' in x)) nova.tags = tab === 'despesas' ? T.padrao(nova.tipo) : tab === 'corridas' ? T.daCorrida([], nova.inicio) : [];
+        const { error } = await sb.from(tab).insert(nova); if (error) throw error;
       }
       bruto[tab] = await tudo(tab);
     } else {
@@ -190,6 +206,21 @@
     }
     mudou();
   }
+  // Grava as tags. itens: [{ id, tags, data, inicio, app }]; tabela: 'corridas' (id do painel), 'despesas' ou 'abastecimentos'.
+  window.painelSalvaTags = async (tabela, itens) => {
+    const agora = new Date().toISOString(), certo = ({ error }) => { if (error) throw error; };
+    const doArquivo = tabela === 'corridas' ? itens.filter((x) => !x.id.startsWith('m_')) : [];
+    for (const x of itens.filter((i) => !doArquivo.includes(i))) {
+      certo(await sb.from(tabela).update({ tags: x.tags, atualizado_em: agora }).eq('id', x.id.replace(/^m_/, '')));
+    }
+    if (doArquivo.length) {
+      certo(await sb.from('painel_dados').upsert(doArquivo.map(({ id, tags, data, inicio, app }) => (
+        { colecao: 'tags_corrida', id, data, dados: { tags, data, inicio, app }, atualizado_em: agora })), { onConflict: 'colecao,id' }));
+      bruto.painel = await tudo('painel_dados');
+    }
+    if (doArquivo.length < itens.length) bruto[tabela] = await tudo(tabela);
+    mudou();
+  };
   const db = { doc: (caminho) => ({ set: (row) => gravar(caminho, row), update: (row) => gravar(caminho, row), delete: () => gravar(caminho, null) }) };
   window.claude = Object.freeze({ use: async (nome) => (nome === 'db' ? db : nome === 'user' ? { id: async () => 'me' } : null) });
 
