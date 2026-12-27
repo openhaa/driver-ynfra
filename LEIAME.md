@@ -32,6 +32,19 @@ Corridas coletadas da Uber/99 não têm linha própria: as tags ficam em `painel
 Nenhuma coleta, importação ou limpeza pode apagar essa coleção. Jornadas e postos têm a mesma coluna (`banco/012-tags-jornadas-postos.sql`); lugares e orçamentos guardam `tags` dentro de `dados`.
 Automáticas: Madrugada (0h às 5h59), Feriado, Curta (até 3 km) e Longa (20 km ou mais). Regras em `js/tags.js`.
 
+## Cuidado com o carro (aba Carro)
+Contas em `js/manutencao.js`, telas em `js/carro.js`. Plano (`manut_item`), serviços feitos (`manut_servico`, id = id da despesa), contas (`conta_carro`),
+ficha (`ficha_carro`) e a lista de comprovantes (`comprovante`) ficam em `painel_dados`. Nenhuma coleta, importação ou limpeza pode apagar essas coleções.
+O próximo vencimento é sempre calculado do histórico; nada é gravado, então apagar ou corrigir uma despesa corrige o plano.
+
+**Comprovantes e avisos: ativar uma vez**
+1. Rodar `banco/013-comprovantes-e-avisos.sql` no SQL Editor.
+2. Edge Functions > Deploy a new function > Via Editor: nome `avisos`, colar `supabase/functions/avisos/index.ts`, Deploy, e **desligar "Verify JWT"** nas configurações dela.
+   Não precisa de segredos: a função cria as próprias chaves e confere o login e o agendamento.
+3. Colar de novo `supabase/functions/ler-foto/index.ts` na função `ler-foto` (leitura da nota da oficina).
+4. No iPhone, abrir o dryver pela Tela de Início (iOS 16.4 ou mais novo) > Ajustes > Ligar avisos.
+Mexeu em `js/manutencao.js` ou `ferramentas/avisos/`? Rode `node ferramentas/monta_avisos.mjs` e publique a função de novo.
+
 ## Tarifômetro (calculadora de corrida particular)
 As contas ficam em `js/calculo.js` (custo do carro igual ao do painel, trânsito, taxas de cartão e preço).
 A rota funciona sem configurar nada: OpenStreetMap dá km e tempo livre, e o trânsito vem do histórico de corridas por hora.

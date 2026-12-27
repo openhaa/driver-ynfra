@@ -66,6 +66,20 @@ const Alimentacao = z.object({
   observacao: z.string().nullable().describe("algo que a pessoa deve conferir, em uma frase curta"),
 });
 
+// As chaves são as de SERVICOS em js/manutencao.js (o teste confere).
+const SERVICOS = ["oleo", "filtro_oleo", "filtro_ar", "filtro_cabine", "filtro_combustivel", "velas", "correia", "fluido_freio", "freios", "arrefecimento", "cambio", "rodizio", "pneus", "alinhamento", "suspensao", "bateria"] as const;
+const Oficina = z.object({
+  oficina: z.string().nullable().describe("nome fantasia da oficina ou loja"),
+  data: z.string().nullable().describe("data do serviço AAAA-MM-DD"),
+  odometro: z.number().nullable().describe("km do carro, se aparecer na nota ou ordem de serviço"),
+  valor: z.number().nullable().describe("valor total em R$, com desconto"),
+  servicos: z.array(z.enum(SERVICOS)).describe("serviços feitos ou peças trocadas que se encaixam na lista: freios = pastilhas, discos ou lonas; correia = correias; alinhamento = alinhamento ou balanceamento; suspensao = suspensão ou direção; cambio = óleo do câmbio; arrefecimento = fluido do radiador. Só o que a nota mostra"),
+  pecas: z.string().nullable().describe("peças e produtos usados, separados por vírgula, até 200 letras"),
+  descricao: z.string().nullable().describe("resumo do serviço em poucas palavras, até 100 letras"),
+  garantia_meses: z.number().nullable().describe("garantia em meses, se a nota disser (90 dias = 3)"),
+  observacao: z.string().nullable().describe("algo que a pessoa deve conferir, em uma frase curta"),
+});
+
 const PEDIDOS: Record<string, string> = {
   hodometro: "Foto do painel do carro. Leia o hodômetro total (km), não o parcial/trip. Os demais campos ficam null.",
   bomba: "Foto do visor da bomba de combustível. Leia litros, preço por litro e valor total (R$). Se houver o tipo de combustível na bomba, informe. Os demais campos ficam null.",
@@ -127,6 +141,27 @@ Deno.serve(async (req) => {
             { type: "image", source: { type: "base64", media_type: corpo.media_type || "image/jpeg", data: corpo.imagem } },
             { type: "text", text: "Liste cada item comprado. Pela descrição, diga se é Comida ou Bebida e o tipo. " +
               "Quando a descrição não deixar claro (código, abreviação que não dá para entender), use categoria e tipo null: a pessoa vai responder depois." },
+          ],
+        }],
+      });
+      if (r.stop_reason === "refusal" || !r.parsed_output) return resp({ erro: "Não consegui ler a nota. Tente uma foto mais nítida." }, 422);
+      return resp({ leitura: r.parsed_output });
+    }
+    if (corpo.tipo === "oficina") {
+      if (typeof corpo.imagem !== "string" || corpo.imagem.length > 6_000_000) return resp({ erro: "Foto inválida." }, 400);
+      const r = await anthropic.messages.parse({
+        model: "claude-opus-5-5",
+        max_tokens: 3000,
+        output_config: { effort: "low", format: zodOutputFormat(Oficina) },
+        system: "Você lê notas fiscais, recibos e ordens de serviço de oficinas e autopeças no Brasil. " +
+          "Números em formato brasileiro (1.234,56) viram 1234.56. Se um valor não estiver legível, use null em vez de adivinhar.",
+        messages: [{
+          role: "user",
+          content: [
+            corpo.media_type === "application/pdf"
+              ? { type: "document", source: { type: "base64", media_type: "application/pdf", data: corpo.imagem } }
+              : { type: "image", source: { type: "base64", media_type: corpo.media_type || "image/jpeg", data: corpo.imagem } },
+            { type: "text", text: "Leia os dados deste serviço feito no carro." },
           ],
         }],
       });

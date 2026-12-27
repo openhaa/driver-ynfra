@@ -8,6 +8,9 @@ import * as C from './calculo.js';
 import * as K from './coleta.js';
 import { PEDAGIOS, PEDAGIOS_EM } from './pedagios.js';
 import { criaParadas, paraBanco, destinosDe, trajetoDe } from './paradas.js';
+import { criaCarro } from './carro.js';
+import { campoComprovantes } from './comprovantes.js';
+import * as A from './avisos.js';
 import { FORMAS, textoOrcamento, telefoneBR, linkWhats, minPrevisto, compara, resumoReal, pct } from './orcamentos.js';
 
 const T = globalThis.dryverTags;
@@ -16,7 +19,7 @@ const app = $('#app');
 const dlg = $('#dialogo');
 let coletandoAqui = '';  // texto do andamento enquanto este navegador coleta pela extensão
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const E = { usuario: null, veiculos: [], abastecimentos: [], despesas: [], corridas: [], postos: [], postosAtivo: false, jornadas: [], jornadasAtivo: false, coleta: null, aConfirmar: [], lugares: [], orcamentos: [], aba: 'inicio', filtroTipo: 'tudo', filtroTag: '', filtroMes: R.mesDe(R.hojeLocal()) };
+const E = { usuario: null, veiculos: [], abastecimentos: [], despesas: [], corridas: [], postos: [], postosAtivo: false, jornadas: [], jornadasAtivo: false, coleta: null, aConfirmar: [], lugares: [], orcamentos: [], itensManut: [], servicos: [], contas: [], fichas: [], comprovantes: [], aba: 'inicio', filtroTipo: 'tudo', filtroTag: '', filtroMes: R.mesDe(R.hojeLocal()) };
 
 // ---------- ícones ----------
 const ic = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -41,7 +44,7 @@ const I = {
   parar: ic('<rect x="6" y="6" width="12" height="12" rx="2"/>'),
   relogio: ic('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
 };
-const ABAS = [['inicio', 'Início'], ['historico', 'Histórico'], ['ajustes', 'Ajustes']];
+const ABAS = [['inicio', 'Início'], ['historico', 'Histórico'], ['carro', 'Carro'], ['ajustes', 'Ajustes']];
 const PAINEL_URL = 'painel/';
 const TIPOS = {
   abast: { tabela: 'abastecimentos', nome: 'Abastecimento', ic: I.bomba },
@@ -156,7 +159,7 @@ function casca(conteudo) {
       ${conteudo}
     </main>
     <button class="fab" id="fab" aria-label="Novo lançamento">${I.mais}</button>
-    <nav class="abas">${ABAS.slice(0, 2).map(([k, n]) => `<a href="#${k}" class="${E.aba === k ? 'ativa' : ''}">${I[k]}<span>${n}</span></a>`).join('')}<a href="${PAINEL_URL}">${I.painel}<span>Painel</span></a>${ABAS.slice(2).map(([k, n]) => `<a href="#${k}" class="${E.aba === k ? 'ativa' : ''}">${I[k]}<span>${n}</span></a>`).join('')}</nav>`;
+    <nav class="abas">${ABAS.slice(0, 3).map(([k, n]) => `<a href="#${k}" class="${E.aba === k ? 'ativa' : ''}">${I[k]}<span>${n}</span></a>`).join('')}<a href="${PAINEL_URL}">${I.painel}<span>Painel</span></a>${ABAS.slice(3).map(([k, n]) => `<a href="#${k}" class="${E.aba === k ? 'ativa' : ''}">${I[k]}<span>${n}</span></a>`).join('')}</nav>`;
   $('#fab').onclick = escolherNovo;
   $('#tema-bt').onclick = () => { aplicaTema(temaClaro() ? 'escuro' : 'claro'); render(); };
 }
@@ -164,7 +167,7 @@ function render() {
   const aba = (location.hash.slice(1) || 'inicio').split('/')[0];
   E.aba = ABAS.some(([k]) => k === aba) ? aba : 'inicio';
   clearInterval(tCron);
-  ({ inicio: telaInicio, historico: telaHistorico, ajustes: telaAjustes })[E.aba]();
+  ({ inicio: telaInicio, historico: telaHistorico, carro: carro.tela, ajustes: telaAjustes })[E.aba]();
   ligarItens(); ligarJornada(); ligarOrcamentos();
 }
 window.addEventListener('hashchange', render);
@@ -189,7 +192,7 @@ function itemHtml(it) {
     <div class="det"><div class="t">${esc(t)}</div><div class="o">${esc(o)}</div>${etiquetas(x.tags)}</div>
     <div class="tot">${km != null ? km.toLocaleString('pt-BR') + ' km' : '—'}</div></li>`;
   } else {
-    t = x.tipo; o = [horaDespesa(x), x.descricao, x.local].filter(Boolean).join(' · ');
+    t = x.tipo; o = [horaDespesa(x), E.comprovantes.some((c) => c.despesa_id === x.id) ? 'com comprovante' : '', x.descricao, x.local].filter(Boolean).join(' · ');
   }
   const cls = it.t === 'abast' ? 'abast' : it.t === 'corrida' ? 'corrida' : 'despesa';
   const sinal = it.t === 'corrida' ? '+' : '−';
@@ -373,6 +376,13 @@ function formJornada(j = null, op = {}) {
   });
 }
 
+// ---------- cuidado com o carro ----------
+const comprovantes = (caixa, despesaId = null) => campoComprovantes(caixa, { despesaId, lista: () => E.comprovantes, abrir2, fechar2, aviso, icone: I.camera,
+  preparaArquivo: async (a) => (await fetch(await preparaFoto(a, 2000, true))).blob() });
+// Depois de apagar a despesa: um arquivo que não sair não impede o resto.
+async function tiraComprovantes(despesaId) { for (const c of E.comprovantes.filter((z) => z.despesa_id === despesaId)) await D.tirarComprovante(c).catch((e) => console.warn('comprovante', e)); }
+const carro = criaCarro({ E, $, app, esc, abrir, fechar, aviso, confirmar, campo, chips, leForm, casca, recarregar, atualizaTela: () => render(), icones: I, veiculoPadrao, veiculoNome, preparaMiniatura: (a) => preparaFoto(a, 480, true), preparaFoto, comprovantes, tiraComprovantes });
+
 // ---------- telas ----------
 function telaInicio() {
   const hoje = R.hojeLocal(), mes = R.mesDe(hoje);
@@ -394,6 +404,7 @@ function telaInicio() {
       <button class="atalho largo c-violeta" data-prints>${I.camera}<span><b>Prints da 99</b><small></small></span></button>
     </div>
     <div class="faixa" id="faixa-dinheiro" hidden></div>
+    ${carro.resumoInicio()}
     ${cartaoOrcamentos()}
     <section class="cartao">
       <h3>${esc(nomeMes(mes))}</h3>
@@ -405,6 +416,7 @@ function telaInicio() {
       </div>
     </section>
     <section class="cartao"><div class="linha"><h3>Últimos lançamentos</h3><a class="btn pequeno fantasma" href="#historico">Ver tudo</a></div>${listaAgrupada(ultimos)}</section>`);
+  app.querySelectorAll('[data-ir-carro]').forEach((li) => { li.onclick = () => { location.hash = 'carro'; }; });
   $('[data-coletar]', app).onclick = coletar;
   $('[data-prints]', app).onclick = () => { if (!lendoPrints) escolhaPrints.click(); };
   pintaColeta();
@@ -655,6 +667,7 @@ function telaAjustes() {
     <section class="cartao"><h2>Lugares salvos</h2>
       ${E.lugares.length ? `<ul class="lista">${E.lugares.map((l) => `<li data-lugar="${esc(l.id)}"><div class="ic corrida">${I.pino}</div><div class="det"><div class="t">${esc(l.nome)}</div><div class="o">${esc(l.endereco) || '&nbsp;'}</div>${etiquetas(l.tags)}</div><div></div></li>`).join('')}</ul>` : '<p class="mudo">Nenhum ainda. No Tarifômetro, busque a rota e toque em "Salvar um lugar com nome", embaixo do mapa.</p>'}
     </section>
+    <section class="cartao pilha" id="avisos"><h2>Avisos</h2><p class="mudo">Conferindo…</p></section>
     <section class="cartao pilha"><h2>Conta</h2>
       <p class="mudo">${D.modoLocal ? 'Modo local: os dados ficam só neste aparelho até o site ser ligado ao banco.' : 'Entrou como ' + esc(E.usuario?.email)}</p>
       ${D.modoLocal ? '' : '<div class="grade-2"><button class="btn" id="trocar-senha">Trocar senha</button><button class="btn perigo" id="sair">Sair</button></div>'}
@@ -662,6 +675,7 @@ function telaAjustes() {
     <section class="cartao"><h2>Instalar no iPhone</h2>
       <p class="mudo">No Safari, toque em Compartilhar e depois em <b>Adicionar à Tela de Início</b>. O dryver abre como um app, em tela cheia.</p>
     </section>`);
+  cartaoAvisos();
   $('#novo-veiculo').onclick = () => formVeiculo();
   app.querySelectorAll('[data-lugar]').forEach((li) => { li.onclick = () => formLugar(E.lugares.find((l) => l.id === li.dataset.lugar)); });
   app.querySelectorAll('[data-v]').forEach((li) => { li.onclick = () => formVeiculo(E.veiculos.find((v) => v.id === li.dataset.v)); });
@@ -677,6 +691,16 @@ function telaAjustes() {
   });
   $('#sair')?.addEventListener('click', async () => { await D.sair(); location.reload(); });
   $('#trocar-senha')?.addEventListener('click', formSenha);
+}
+
+async function cartaoAvisos() {
+  const c = $('#avisos', app), e = await A.estado(); if (!c.isConnected) return;
+  c.innerHTML = `<h2>Avisos</h2><p class="mudo">${esc(e.texto)}</p>${!e.pode ? '' : e.ligado ? '<div class="grade-2"><button class="btn" data-a="testa">Testar</button><button class="btn" data-a="desliga">Desligar</button></div>' : '<button class="btn primario largo" data-a="liga">Ligar avisos</button>'}`;
+  c.querySelectorAll('[data-a]').forEach((b) => { b.onclick = async () => {
+    b.disabled = true;
+    try { await A[b.dataset.a](); aviso({ liga: 'Avisos ligados', testa: 'Aviso de teste enviado', desliga: 'Avisos desligados' }[b.dataset.a]); } catch (z) { aviso(z.message, true); }
+    if (c.isConnected) cartaoAvisos();
+  }; });
 }
 
 // ---------- postos pelo mapa (OpenStreetMap, gratuito, sem chave) ----------
@@ -750,14 +774,14 @@ async function garantirPosto(nome, local, extra) {
 
 // ---------- fotos ----------
 // Reduz a foto (no máximo 1600 px) antes de enviar: mais rápido e mais barato.
-async function preparaFoto(arquivo) {
+async function preparaFoto(arquivo, lado = 1600, inteira = false) {
   const url = URL.createObjectURL(arquivo);
   try {
     const img = await new Promise((ok, erro) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => erro(new Error('Não consegui abrir a foto.')); i.src = url; });
-    const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+    const k = Math.min(1, lado / Math.max(img.naturalWidth, img.naturalHeight));
     const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
     c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-    return c.toDataURL('image/jpeg', 0.85).split(',')[1];
+    const u = c.toDataURL('image/jpeg', 0.85); return inteira ? u : u.split(',')[1];
   } finally { URL.revokeObjectURL(url); }
 }
 const FOTOS = [['hodometro', 'Hodômetro'], ['bomba', 'Bomba'], ['nota', 'Nota fiscal']];
@@ -823,7 +847,7 @@ function ligarRodape(d, t, x, montarRegistro, depois = null) {
   ligarPagamento($('form', d));
   $('#apagar', d)?.addEventListener('click', async () => {
     if (!await confirmar('Apagar lançamento?', 'Este lançamento será apagado e não dá para desfazer.', 'Apagar')) return;
-    try { await D.excluir(TIPOS[t].tabela, x.id); await recarregar(); render(); aviso('Apagado'); } catch (e) { aviso(e.message, true); }
+    try { await D.excluir(TIPOS[t].tabela, x.id); if (t === 'despesa') await tiraComprovantes(x.id); await recarregar(); render(); aviso('Apagado'); } catch (e) { aviso(e.message, true); }
   });
   $('form', d).onsubmit = async (ev) => {
     ev.preventDefault();
@@ -833,11 +857,12 @@ function ligarRodape(d, t, x, montarRegistro, depois = null) {
       if (!reg) { btn.disabled = false; return; }
       if (x?.id) reg.id = x.id;
       const salvo = await D.salvar(TIPOS[t].tabela, reg);
-      const semVinculo = depois ? await depois(salvo).then(() => false, () => true) : false;
+      const semVinculo = depois ? await depois(salvo).then((r) => (typeof r === 'string' ? r : false), () => true) : false;
       fechar(); await recarregar(); render();
       let msg = x?.id ? 'Alterado' : 'Salvo';
       if (t === 'abast') { const c = consumosCache()[salvo.id]; if (c) msg += ` · ${R.dec(c.kml, 1)} ${R.unidadeConsumo(salvo.combustivel)}`; }
-      if (semVinculo) aviso('Corrida salva, mas o orçamento não foi atualizado. Apague-o na tela inicial.', true);
+      if (typeof semVinculo === 'string') aviso(semVinculo, true);
+      else if (semVinculo) aviso('Corrida salva, mas o orçamento não foi atualizado. Apague-o na tela inicial.', true);
       else if (t === 'corrida' && salvo._perdidas?.length) aviso('Corrida salva, mas o banco não guardou: ' + salvo._perdidas.join(', ') + '. Falta rodar os arquivos 008 a 011 da pasta banco no Supabase.', true);
       else if (salvo._perdidas?.includes('tags')) aviso('Salvo, mas sem as tags. Falta rodar o arquivo banco/011-tags.sql no Supabase.', true);
       else aviso(msg);
@@ -1829,13 +1854,14 @@ function formDespesa(x = null) {
     ${campo('Valor R$', `<input name="valor" inputmode="numeric" data-moeda required value="${x?.valor != null ? R.dec(x.valor, 2) : ''}">`)}
     ${campo('Descrição', `<input name="descricao" placeholder="ex.: troca de pastilhas" value="${esc(x?.descricao || '')}">`)}
     <div id="tags"></div>
+    <div id="comps"></div>
     <details class="mais" ${x?.odometro || x?.local ? 'open' : ''}><summary>Mais detalhes</summary><div class="pilha">
       ${selVeiculo(vId)}
       ${campo('Odômetro (km)', `<input name="odometro" inputmode="numeric" value="${x?.odometro ?? ''}">`)}
       ${campo('Local / oficina', `<input name="local" value="${esc(x?.local || '')}">`)}
     </div></details>
     ${rodape(x)}</form>`, (d) => {
-    const f = $('form', d);
+    const f = $('form', d), comps = comprovantes($('#comps', d), x?.id);
     const ajusta = () => { $('#bloco-alim', d).hidden = f.querySelector('input[name=tipo]:checked')?.value !== 'Alimentação'; };
     f.querySelectorAll('input[name=tipo]').forEach((i) => i.addEventListener('change', ajusta)); ajusta();
     // Trocar o tipo troca as tags que vieram com ele; as que a pessoa pôs ficam.
@@ -1958,7 +1984,7 @@ function formDespesa(x = null) {
         tipo: r.tipo, data: r.data, hora: r.hora || null, valor, descricao: r.descricao?.trim() || null, veiculo_id: r.veiculo_id || vId || null,
         odometro: R.num(r.odometro) != null ? Math.round(R.num(r.odometro)) : null, local: r.local?.trim() || null, tags: tags.valores(),
       };
-    });
+    }, (salvo) => comps.salva(salvo.id));
   });
 }
 
