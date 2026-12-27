@@ -8,6 +8,7 @@ import * as C from './calculo.js';
 import * as K from './coleta.js';
 import { PEDAGIOS, PEDAGIOS_EM } from './pedagios.js';
 import { criaParadas, paraBanco, destinosDe, trajetoDe } from './paradas.js';
+import { criaCarro } from './carro.js';
 import { FORMAS, textoOrcamento, telefoneBR, linkWhats, minPrevisto, compara, resumoReal, pct } from './orcamentos.js';
 
 const T = globalThis.dryverTags;
@@ -16,7 +17,7 @@ const app = $('#app');
 const dlg = $('#dialogo');
 let coletandoAqui = '';  // texto do andamento enquanto este navegador coleta pela extensão
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const E = { usuario: null, veiculos: [], abastecimentos: [], despesas: [], corridas: [], postos: [], postosAtivo: false, jornadas: [], jornadasAtivo: false, coleta: null, aConfirmar: [], lugares: [], orcamentos: [], aba: 'inicio', filtroTipo: 'tudo', filtroTag: '', filtroMes: R.mesDe(R.hojeLocal()) };
+const E = { usuario: null, veiculos: [], abastecimentos: [], despesas: [], corridas: [], postos: [], postosAtivo: false, jornadas: [], jornadasAtivo: false, coleta: null, aConfirmar: [], lugares: [], orcamentos: [], itensManut: [], servicos: [], contas: [], fichas: [], aba: 'inicio', filtroTipo: 'tudo', filtroTag: '', filtroMes: R.mesDe(R.hojeLocal()) };
 
 // ---------- ícones ----------
 const ic = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -41,7 +42,7 @@ const I = {
   parar: ic('<rect x="6" y="6" width="12" height="12" rx="2"/>'),
   relogio: ic('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
 };
-const ABAS = [['inicio', 'Início'], ['historico', 'Histórico'], ['ajustes', 'Ajustes']];
+const ABAS = [['inicio', 'Início'], ['historico', 'Histórico'], ['carro', 'Carro'], ['ajustes', 'Ajustes']];
 const PAINEL_URL = 'painel/';
 const TIPOS = {
   abast: { tabela: 'abastecimentos', nome: 'Abastecimento', ic: I.bomba },
@@ -156,7 +157,7 @@ function casca(conteudo) {
       ${conteudo}
     </main>
     <button class="fab" id="fab" aria-label="Novo lançamento">${I.mais}</button>
-    <nav class="abas">${ABAS.slice(0, 2).map(([k, n]) => `<a href="#${k}" class="${E.aba === k ? 'ativa' : ''}">${I[k]}<span>${n}</span></a>`).join('')}<a href="${PAINEL_URL}">${I.painel}<span>Painel</span></a>${ABAS.slice(2).map(([k, n]) => `<a href="#${k}" class="${E.aba === k ? 'ativa' : ''}">${I[k]}<span>${n}</span></a>`).join('')}</nav>`;
+    <nav class="abas">${ABAS.slice(0, 3).map(([k, n]) => `<a href="#${k}" class="${E.aba === k ? 'ativa' : ''}">${I[k]}<span>${n}</span></a>`).join('')}<a href="${PAINEL_URL}">${I.painel}<span>Painel</span></a>${ABAS.slice(3).map(([k, n]) => `<a href="#${k}" class="${E.aba === k ? 'ativa' : ''}">${I[k]}<span>${n}</span></a>`).join('')}</nav>`;
   $('#fab').onclick = escolherNovo;
   $('#tema-bt').onclick = () => { aplicaTema(temaClaro() ? 'escuro' : 'claro'); render(); };
 }
@@ -164,7 +165,7 @@ function render() {
   const aba = (location.hash.slice(1) || 'inicio').split('/')[0];
   E.aba = ABAS.some(([k]) => k === aba) ? aba : 'inicio';
   clearInterval(tCron);
-  ({ inicio: telaInicio, historico: telaHistorico, ajustes: telaAjustes })[E.aba]();
+  ({ inicio: telaInicio, historico: telaHistorico, carro: carro.tela, ajustes: telaAjustes })[E.aba]();
   ligarItens(); ligarJornada(); ligarOrcamentos();
 }
 window.addEventListener('hashchange', render);
@@ -373,6 +374,9 @@ function formJornada(j = null, op = {}) {
   });
 }
 
+// ---------- cuidado com o carro ----------
+const carro = criaCarro({ E, $, app, esc, abrir, fechar, aviso, confirmar, campo, chips, leForm, casca, recarregar, atualizaTela: () => render(), icones: I, veiculoPadrao, veiculoNome, preparaMiniatura: (a) => preparaFoto(a, 480, true) });
+
 // ---------- telas ----------
 function telaInicio() {
   const hoje = R.hojeLocal(), mes = R.mesDe(hoje);
@@ -394,6 +398,7 @@ function telaInicio() {
       <button class="atalho largo c-violeta" data-prints>${I.camera}<span><b>Prints da 99</b><small></small></span></button>
     </div>
     <div class="faixa" id="faixa-dinheiro" hidden></div>
+    ${carro.resumoInicio()}
     ${cartaoOrcamentos()}
     <section class="cartao">
       <h3>${esc(nomeMes(mes))}</h3>
@@ -405,6 +410,7 @@ function telaInicio() {
       </div>
     </section>
     <section class="cartao"><div class="linha"><h3>Últimos lançamentos</h3><a class="btn pequeno fantasma" href="#historico">Ver tudo</a></div>${listaAgrupada(ultimos)}</section>`);
+  app.querySelectorAll('[data-ir-carro]').forEach((li) => { li.onclick = () => { location.hash = 'carro'; }; });
   $('[data-coletar]', app).onclick = coletar;
   $('[data-prints]', app).onclick = () => { if (!lendoPrints) escolhaPrints.click(); };
   pintaColeta();
@@ -750,14 +756,14 @@ async function garantirPosto(nome, local, extra) {
 
 // ---------- fotos ----------
 // Reduz a foto (no máximo 1600 px) antes de enviar: mais rápido e mais barato.
-async function preparaFoto(arquivo) {
+async function preparaFoto(arquivo, lado = 1600, inteira = false) {
   const url = URL.createObjectURL(arquivo);
   try {
     const img = await new Promise((ok, erro) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => erro(new Error('Não consegui abrir a foto.')); i.src = url; });
-    const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+    const k = Math.min(1, lado / Math.max(img.naturalWidth, img.naturalHeight));
     const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
     c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-    return c.toDataURL('image/jpeg', 0.85).split(',')[1];
+    const u = c.toDataURL('image/jpeg', 0.85); return inteira ? u : u.split(',')[1];
   } finally { URL.revokeObjectURL(url); }
 }
 const FOTOS = [['hodometro', 'Hodômetro'], ['bomba', 'Bomba'], ['nota', 'Nota fiscal']];

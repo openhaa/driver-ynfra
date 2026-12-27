@@ -55,24 +55,27 @@ export function aoMudarSessao(fn) { if (sb) sb.auth.onAuthStateChange((ev, s) =>
 
 const hhmm = (t) => (t ? String(t).slice(0, 5) : null);
 // Lugares salvos com nome e orçamentos guardados: linhas de painel_dados, uma coleção para cada.
-let caderno = { lugares: [], orcamentos: [] };
+// Cuidado com o carro (js/manutencao.js) usa a mesma tabela: plano de manutenção, serviços feitos, contas e ficha do carro.
+const CADERNO = { lugar: 'lugares', orcamento: 'orcamentos', manut_item: 'itensManut', manut_servico: 'servicos', conta_carro: 'contas', ficha_carro: 'fichas' };
+let caderno = Object.fromEntries(Object.values(CADERNO).map((k) => [k, []]));
 async function lerCaderno() {
   let linhas;
   if (modoLocal) linhas = lerLocal().painel_dados || [];
   else {
-    const { data, error } = await comPrazo(sb.from('painel_dados').select('colecao,id,dados').in('colecao', ['lugar', 'orcamento']));
+    const { data, error } = await comPrazo(sb.from('painel_dados').select('colecao,id,dados').in('colecao', Object.keys(CADERNO)));
     if (error) throw traduz(error);
     linhas = data;
   }
   const de = (c) => linhas.filter((x) => x.colecao === c).map((x) => ({ ...x.dados, id: x.id }));
-  caderno = { lugares: de('lugar').sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')), orcamentos: de('orcamento') };
+  caderno = Object.fromEntries(Object.entries(CADERNO).map(([c, k]) => [k, de(c)]));
+  caderno.lugares.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
   return caderno;
 }
-// colecao: 'lugar' ou 'orcamento'. Sem id, cria.
+// colecao: uma das chaves de CADERNO. Sem id, cria.
 export async function guardar(colecao, registro) {
   const { id = novoId(), ...dados } = registro;
   await salvarLinha(colecao, id, dados);
-  const k = colecao === 'lugar' ? 'lugares' : 'orcamentos', novo = { ...dados, id };
+  const k = CADERNO[colecao], novo = { ...dados, id };
   caderno[k] = caderno[k].filter((x) => x.id !== id).concat(novo);
   return novo;
 }

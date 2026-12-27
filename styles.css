@@ -79,7 +79,7 @@ h1 { font-size: 1.4rem; } h2 { font-size: 1.12rem; } h3 { font-size: .95rem; col
 .topo .usuario { font-size: .75rem; color: var(--texto-3); text-align: right; }
 
 .abas {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: grid; grid-template-columns: repeat(4, 1fr);
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: grid; grid-template-columns: repeat(5, 1fr);
   background: var(--vidro); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
   border-top: 1px solid var(--borda); padding: 6px 4px calc(6px + var(--baixo));
 }
@@ -360,3 +360,14 @@ a.btn { text-decoration: none; }
 .calc .acoes .btn { padding-inline: 8px; margin: 0; }
 @media (max-width: 379px) { .calc .acoes { grid-template-columns: 1fr 1fr; } }
 .filtros #f-tag { flex: 1 1 100%; }
+
+/* Aba Carro */
+.lista.compacta li { grid-template-columns: 1fr auto; }
+.lista .det .o.quebra { white-space: normal; }
+.selo.est-ruim { color: var(--erro); border-color: var(--erro); } .selo.est-perto { color: var(--alerta); border-color: var(--alerta); } .selo.est-bom { color: var(--ok); border-color: var(--ok); }
+.ficha { display: flex; align-items: center; gap: 12px; }
+.ficha > .det { flex: 1; min-width: 0; }
+.ficha img { width: 76px; height: 56px; object-fit: cover; border-radius: 12px; border: 1px solid var(--borda); }
+.ficha .ic { width: 56px; height: 56px; border-radius: 14px; display: grid; place-items: center; background: var(--fundo-2); border: 1px solid var(--borda); color: var(--violeta); }
+.ficha .ic svg { width: 28px; height: 28px; }
+div.campo > span { display: block; font-size: .8rem; color: var(--texto-2); margin-bottom: 4px; }
