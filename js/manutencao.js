@@ -159,3 +159,24 @@ export function custoPeriodo(de, ate, custos, contas, fixos, hoje) {
   return { linhas, dias: nd, uso: tot(linhas.filter((x) => x.uso)), bolso: tot(linhas) };
 }
 export const resumoServico = (h) => [h.km ? milhar(h.km) + ' km' : '', h.local, reais(num(h.extra?.total) ?? num(h.valor))].filter(Boolean).join(' · ');
+
+// ---------- avisos no celular ----------
+// O que merece aviso hoje. enviados: { id: marca } do último envio. Cada marca avisa uma vez: perto (30 dias ou 1.000 km),
+// 7 dias, véspera ou dia, vencido e, daí em diante, uma vez por semana.
+export function avisosDoDia(planos, contas, enviados, hoje) {
+  const novos = [], marcas = {}, semana = Math.floor(dia(hoje) / DIA / 7);
+  const ve = (id, nome, texto, estado, dias) => {
+    if (estado !== 'vencido' && estado !== 'proximo') return;
+    const m = estado === 'vencido' ? 'v' : dias != null && dias <= 1 ? 'd1' : dias != null && dias <= 7 ? 'd7' : 'p', ant = enviados[id];
+    const repete = m === 'v' && ant?.m === 'v' && semana > ant.s;
+    if (ant?.m !== m || repete) { novos.push({ nome, texto, estado }); marcas[id] = { m, s: semana }; } else marcas[id] = ant;
+  };
+  for (const s of planos) ve('i:' + s.item.id, s.item.nome, textoSituacao(s), s.estado, s.faltaDias);
+  for (const c of contas) { const s = situacaoConta(c, hoje); ve('c:' + c.id, [c.tipo === 'Outro' && c.descricao ? c.descricao : c.tipo, c.parcela ? `${c.parcela}/${c.parcelas}` : ''].filter(Boolean).join(' '), `${s.texto}, ${reais(num(c.valor))}`, s.estado, s.dias); }
+  return { novos: novos.sort((a, b) => ORDEM[a.estado] - ORDEM[b.estado]), marcas };
+}
+export function textoAviso(novos) {
+  if (!novos.length) return null;
+  if (novos.length === 1) return { titulo: novos[0].nome, corpo: novos[0].texto };
+  return { titulo: `${novos.length} avisos do carro`, corpo: novos.slice(0, 4).map((n) => `${n.nome}: ${n.texto}`).join('\n') + (novos.length > 4 ? `\ne mais ${novos.length - 4}` : '') };
+}

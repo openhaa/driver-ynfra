@@ -56,7 +56,7 @@ export function aoMudarSessao(fn) { if (sb) sb.auth.onAuthStateChange((ev, s) =>
 const hhmm = (t) => (t ? String(t).slice(0, 5) : null);
 // Lugares salvos com nome e orçamentos guardados: linhas de painel_dados, uma coleção para cada.
 // Cuidado com o carro (js/manutencao.js) usa a mesma tabela: plano de manutenção, serviços feitos, contas e ficha do carro.
-const CADERNO = { lugar: 'lugares', orcamento: 'orcamentos', manut_item: 'itensManut', manut_servico: 'servicos', conta_carro: 'contas', ficha_carro: 'fichas' };
+const CADERNO = { lugar: 'lugares', orcamento: 'orcamentos', manut_item: 'itensManut', manut_servico: 'servicos', conta_carro: 'contas', ficha_carro: 'fichas', comprovante: 'comprovantes' };
 let caderno = Object.fromEntries(Object.values(CADERNO).map((k) => [k, []]));
 async function lerCaderno() {
   let linhas;
@@ -210,6 +210,41 @@ export async function excluir(tabela, id) {
   if (error) throw traduz(error);
 }
 
+// ---------- comprovantes (Storage, pasta privada; banco/013) ----------
+const PASTA = 'comprovantes';
+const semPasta = (e) => (/bucket not found/i.test(e?.message || '') ? new Error('falta rodar o arquivo banco/013 no Supabase.') : traduz(e));
+export async function guardarComprovante(despesaId, { nome, blob }) {
+  const id = novoId(), tipo = blob.type, c = { id, despesa_id: despesaId, nome, tipo, tamanho: blob.size, criado_em: new Date().toISOString() };
+  if (modoLocal) { c.url = await new Promise((ok) => { const l = new FileReader(); l.onload = () => ok(l.result); l.readAsDataURL(blob); }); return guardar('comprovante', c); }
+  c.caminho = `${despesaId}/${id}.${tipo === 'application/pdf' ? 'pdf' : 'jpg'}`;
+  const { error } = await comPrazo(sb.storage.from(PASTA).upload(c.caminho, blob, { contentType: tipo }), 60000, 'O envio demorou demais.');
+  if (error) throw semPasta(error);
+  return guardar('comprovante', c);
+}
+// Endereço temporário, vale 10 minutos.
+export async function linkComprovante(c) {
+  if (c.url) return c.url;
+  const { data, error } = await comPrazo(sb.storage.from(PASTA).createSignedUrl(c.caminho, 600));
+  if (error) throw semPasta(error);
+  return data.signedUrl;
+}
+export async function tirarComprovante(c) {
+  if (c.caminho) { const { error } = await comPrazo(sb.storage.from(PASTA).remove([c.caminho])); if (error) throw semPasta(error); }
+  await tirar('comprovante', c.id);
+}
+// ---------- avisos no celular ----------
+export async function avisos(acao, mais = {}) {
+  const { data, error } = await comPrazo(sb.functions.invoke('avisos', { body: { acao, ...mais } }), 20000);
+  if (error) {
+    let msg = error.message;
+    try { const corpo = await error.context?.json?.(); if (corpo?.erro) msg = corpo.erro; } catch { /* corpo sem JSON */ }
+    throw new Error(/Failed to send|not found|404|non-2xx/i.test(msg) ? 'Os avisos ainda não foram ativados no Supabase.' : msg);
+  }
+  return data;
+}
+export async function ligarAparelho(a) { const { error } = await comPrazo(sb.from('avisos_aparelhos').upsert(a, { onConflict: 'endpoint' })); if (error) throw traduz(error); }
+export async function desligarAparelho(endpoint) { const { error } = await comPrazo(sb.from('avisos_aparelhos').delete().eq('endpoint', endpoint)); if (error) throw traduz(error); }
+
 // Lê prints da tela de ganhos de um app (99, Lalamove, iFood...) e devolve {corridas, observacao}.
 export async function lerPrints(app, imagens, hoje) {
   if (modoLocal) throw new Error('A leitura de print só funciona com o site ligado ao banco.');
@@ -225,15 +260,17 @@ export async function lerPrints(app, imagens, hoje) {
   return data.leitura;
 }
 
-// Lê a nota fiscal de alimentação: itens com Comida/Bebida e tipo.
-export async function lerNotaAlimentacao(base64) {
+// Lê a nota fiscal de alimentação (itens com Comida/Bebida e tipo) ou a nota da oficina (serviços, peças, km, valor).
+export const lerNotaAlimentacao = (base64) => lerNota('alimentacao', base64);
+export const lerNotaOficina = (base64, mediaType) => lerNota('oficina', base64, mediaType);
+async function lerNota(tipo, base64, mediaType = 'image/jpeg') {
   if (modoLocal) throw new Error('A leitura por foto só funciona com o site ligado ao banco.');
-  const { data, error } = await comPrazo(sb.functions.invoke('ler-foto', { body: { tipo: 'alimentacao', imagem: base64, media_type: 'image/jpeg' } }), 60000,
+  const { data, error } = await comPrazo(sb.functions.invoke('ler-foto', { body: { tipo, imagem: base64, media_type: mediaType } }), 60000,
     'A leitura demorou demais. Tente de novo.');
   if (error) {
     let msg = error.message;
     try { const corpo = await error.context?.json?.(); if (corpo?.erro) msg = corpo.erro; } catch { /* corpo sem JSON */ }
-    if (/Foto inválida/.test(msg)) msg = 'Atualize a função ler-foto no Supabase para ler notas de alimentação.';
+    if (/Foto inválida/.test(msg)) msg = `Atualize a função ler-foto no Supabase para ler notas de ${tipo === 'oficina' ? 'oficina' : 'alimentação'}.`;
     throw new Error(msg);
   }
   if (data?.erro) throw new Error(data.erro);

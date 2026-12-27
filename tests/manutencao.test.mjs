@@ -61,4 +61,28 @@ const xr = +pdf.match(/startxref\n(\d+)/)[1]; assert.equal(pdf.slice(xr, xr + 4)
 [...pdf.slice(xr).matchAll(/^(\d{10}) 00000 n/gm)].forEach((m, i) => assert.ok(pdf.slice(+m[1]).startsWith(`${i + 1} 0 obj`)));
 assert.match(pdf, /Serviço \\\(0\\\) óleo/); assert.match(pdf, /\/Count 2/);
 assert.ok(quebra('palavra '.repeat(60), 10, 300).every((l) => largura(l, 10) <= 300));
+
+// Avisos: uma vez por fase; vencido repete a cada semana.
+const pl = [{ ...s, estado: 'proximo', faltaDias: null }], ct = [{ id: 'k', tipo: 'IPVA', valor: 10, vencimento: '2027-01-10' }];
+let av = M.avisosDoDia(pl, ct, {}, hoje); assert.equal(av.novos.length, 2);
+assert.equal(M.avisosDoDia(pl, ct, av.marcas, '2026-12-28').novos.length, 0);
+av = M.avisosDoDia(pl, ct, av.marcas, '2027-01-04'); assert.deepEqual(av.novos.map((n) => n.nome), ['IPVA']);
+av = M.avisosDoDia([], ct, av.marcas, '2027-01-11'); assert.match(M.textoAviso(av.novos).corpo, /Venceu em 10\/01\/2027/); assert.equal(M.avisosDoDia([], ct, av.marcas, '2027-01-12').novos.length, 0);
+assert.equal(M.avisosDoDia([], ct, av.marcas, '2027-01-18').novos.length, 1);
+assert.equal(M.textoAviso([]), null);
+
+// Cifra do push: exemplo da RFC 8291, apêndice A.
+const P = await import('../ferramentas/avisos/push.js'), de = (t) => new Uint8Array(Buffer.from(t, 'base64url'));
+const asPub = 'BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8', pb = de(asPub), jwk = { kty: 'EC', crv: 'P-256', x: Buffer.from(pb.slice(1, 33)).toString('base64url'), y: Buffer.from(pb.slice(33)).toString('base64url') };
+const ec = { name: 'ECDH', namedCurve: 'P-256' }, par = { publicKey: await crypto.subtle.importKey('jwk', jwk, ec, true, []), privateKey: await crypto.subtle.importKey('jwk', { ...jwk, d: 'yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw' }, ec, true, ['deriveBits']) };
+const cif = await P.cifra('When I grow up, I want to be a watermelon', 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4', 'BTBZMqHH6r4Tts7J_aSIgg', { par, salt: de('DGv6ra1nlYgDCS1FRnbzlw') });
+assert.equal(Buffer.from(cif).toString('base64url'), 'DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A_yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN');
+const ks = await P.novasChaves(), [, tk, k] = (await P.vapid('https://web.push.apple.com/abc', ks)).match(/^vapid t=(.+), k=(.+)$/), [h1, c1, s1] = tk.split('.');
+assert.equal(JSON.parse(Buffer.from(c1, 'base64url')).aud, 'https://web.push.apple.com');
+assert.ok(await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, await crypto.subtle.importKey('raw', de(k), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']), de(s1), Buffer.from(h1 + '.' + c1)));
+
+// A função publicada está em dia com as contas do site, e a leitura da nota usa as mesmas chaves de serviço.
+const { readFileSync } = await import('node:fs'), le = (p) => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
+assert.equal(le('supabase/functions/avisos/index.ts'), (await import('../ferramentas/monta_avisos.mjs')).monta(), 'rode node ferramentas/monta_avisos.mjs');
+assert.deepEqual(JSON.parse(le('supabase/functions/ler-foto/index.ts').match(/const SERVICOS = (\[.*?\])/)[1]), M.SERVICOS.map((x) => x.k));
 console.log('manutenção ok');

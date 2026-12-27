@@ -14,7 +14,7 @@ const inteiro = (v) => { const n = R.num(v); return n == null ? null : Math.roun
 
 // x: o que a tela principal empresta (estado, janelas e campos), para não haver importação em círculo.
 export function criaCarro(x) {
-  const { E, $, app, esc, abrir, fechar, aviso, confirmar, campo, chips, leForm, casca, recarregar, atualizaTela, icones: I, veiculoPadrao, veiculoNome, preparaMiniatura } = x;
+  const { E, $, app, esc, abrir, fechar, aviso, confirmar, campo, chips, leForm, casca, recarregar, atualizaTela, icones: I, veiculoPadrao, veiculoNome, preparaMiniatura, preparaFoto, comprovantes, tiraComprovantes } = x;
   let carro = null, verTudo = false, verPagas = false;
   const vAtual = () => (E.veiculos.some((v) => v.id === carro) ? carro : veiculoPadrao());
   const deCarro = (l, v) => l.filter((i) => i.veiculo_id === v);
@@ -24,7 +24,7 @@ export function criaCarro(x) {
       contas: deCarro(E.contas, v).map((c) => ({ c, s: M.situacaoConta(c, hoje) })).sort((a, b) => a.c.vencimento.localeCompare(b.c.vencimento)), ficha: E.fichas.find((f) => f.id === v) || {} };
   }
   const selo = (e) => `<span class="selo est-${COR[e] || 'nada'}">${ROT[e]}</span>`;
-  async function pronto(msg) { fechar(); await recarregar(); atualizaTela(); aviso(msg); }
+  async function pronto(msg, erro = false) { fechar(); await recarregar(); atualizaTela(); aviso(msg, erro); }
   // Trava o botão durante a gravação; em caso de erro a janela continua aberta para tentar de novo.
   const aoSalvar = (d, fn) => { $('form', d).onsubmit = async (ev) => { ev.preventDefault(); const b = $('button.primario', ev.target); b.disabled = true; try { if (await fn(leForm(ev.target), ev.target) === false) b.disabled = false; } catch (e) { console.error(e); aviso(e.message, true); b.disabled = false; } }; $('#cancelar', d).onclick = fechar; };
   const acoes = (apagar, rotulo = 'Salvar') => `<div class="acoes">${apagar ? '<button type="button" class="btn perigo esq" id="apagar">Apagar</button>' : ''}<button type="button" class="btn fantasma" id="cancelar">Cancelar</button><button class="btn primario">${rotulo}</button></div>`;
@@ -68,7 +68,7 @@ export function criaCarro(x) {
         ${abertas.length ? `<ul class="lista compacta">${abertas.map(linhaConta).join('')}</ul>` : '<p class="mudo">Nenhuma conta a pagar. Cadastre IPVA, licenciamento, seguro, multas e parcelas.</p>'}
         ${pagas.length ? `<button class="btn pequeno fantasma" id="c-pagas">${verPagas ? 'Esconder' : 'Ver'} pagas (${pagas.length})</button>${verPagas ? `<ul class="lista compacta">${pagas.map(linhaConta).join('')}</ul>` : ''}` : ''}</section>
       <section class="cartao"><div class="linha"><h2>Histórico de manutenção</h2>${d.hist.length ? '<button class="btn pequeno fantasma" id="c-pdf">PDF</button>' : ''}</div>
-        ${hist.length ? `<ul class="lista compacta">${hist.map((h) => `<li data-serv="${esc(h.id)}"><div class="det"><div class="t">${esc(nomeServico(h))}</div><div class="o quebra">${esc([br(h.data), h.km ? km(h.km) : '', h.local].filter(Boolean).join(' · '))}</div>${h.extra?.garantia_ate && h.extra.garantia_ate >= d.hoje ? `<div class="o">garantia até ${br(h.extra.garantia_ate)}</div>` : ''}</div><div class="tot">${R.reais(h.extra?.total ?? h.valor)}</div></li>`).join('')}</ul>
+        ${hist.length ? `<ul class="lista compacta">${hist.map((h) => `<li data-serv="${esc(h.id)}"><div class="det"><div class="t">${esc(nomeServico(h))}</div><div class="o quebra">${esc([br(h.data), h.km ? km(h.km) : '', h.local, temComp(h.id) ? 'com comprovante' : ''].filter(Boolean).join(' · '))}</div>${h.extra?.garantia_ate && h.extra.garantia_ate >= d.hoje ? `<div class="o">garantia até ${br(h.extra.garantia_ate)}</div>` : ''}</div><div class="tot">${R.reais(h.extra?.total ?? h.valor)}</div></li>`).join('')}</ul>
         ${d.hist.length > 5 ? `<button class="btn pequeno fantasma" id="c-tudo">${verTudo ? 'Mostrar menos' : `Ver tudo (${d.hist.length})`}</button>` : ''}` : '<p class="mudo">Os serviços marcados como feitos aparecem aqui.</p>'}</section>
       <section class="cartao"><h2>Custo do ano</h2><p class="mudo">Quanto o carro custa para rodar e quanto sai do bolso, com projeção.</p><button class="btn largo" id="c-custo" style="margin-top:12px">Calcular</button></section>`);
     const liga = (id, fn) => $(id, app)?.addEventListener('click', fn);
@@ -80,6 +80,7 @@ export function criaCarro(x) {
     app.querySelectorAll('[data-conta]').forEach((li) => { li.onclick = () => verConta(E.contas.find((c) => c.id === li.dataset.conta)); });
     app.querySelectorAll('[data-serv]').forEach((li) => { li.onclick = () => formFeito(v, { h: d.hist.find((h) => h.id === li.dataset.serv) }); });
   }
+  const temComp = (id) => E.comprovantes.some((c) => c.despesa_id === id);
   const nomeItem = (v, k) => E.itensManut.find((i) => i.veiculo_id === v && i.k === k)?.nome || M.servico(k)?.nome || k;
   const nomeServico = (h) => (h.extra?.itens?.length ? h.extra.itens.map((k) => nomeItem(h.veiculo_id, k)).join(', ') : h.descricao || h.tipo);
   const nomeConta = (c) => [c.tipo === 'Outro' && c.descricao ? c.descricao : c.tipo, c.parcela ? `${c.parcela}/${c.parcelas}` : '', c.tipo !== 'Outro' ? c.descricao : ''].filter(Boolean).join(' · ');
@@ -141,6 +142,7 @@ export function criaCarro(x) {
     const r0 = dados(v).r, oficinas = [...new Set(E.despesas.filter((z) => M.TIPOS_SERVICO.includes(z.tipo)).map((z) => z.local).filter(Boolean))];
     let salvo = h ? { id: h.id } : null;  // se a segunda gravação falhar, tentar de novo altera a mesma despesa
     abrir(`<form class="pilha" novalidate><h2>${h ? 'Serviço' : 'Serviço feito'}</h2>
+      ${h ? '' : `<div class="fotos"><label class="btn pequeno largo">${I.camera} Preencher pela nota da oficina<input type="file" accept="image/*,application/pdf" id="nota" hidden></label><div class="dica" id="dica-nota"></div></div>`}
       ${itens.length ? `<div class="campo"><span>O que foi feito</span><div class="chips">${itens.map((i) => `<label><input type="checkbox" name="i_${esc(i.k)}" ${marcados.has(i.k) ? 'checked' : ''}><span>${esc(i.nome)}</span></label>`).join('')}</div></div>` : ''}
       <div class="grade-2">${campo('Data', `<input type="date" name="data" required value="${h?.data || R.hojeLocal()}">`)}${campo('Km do carro', `<input name="km" inputmode="numeric" placeholder="${r0.hoje ? 'cerca de ' + r0.hoje.toLocaleString('pt-BR') : ''}" value="${h?.km ?? ''}">`)}</div>
       <div class="${h ? '' : 'grade-2'}">${campo(h && ex.total ? 'Valor desta parcela' : 'Valor total', `<input name="valor" inputmode="numeric" data-moeda placeholder="0,00" value="${h ? R.dec(h.valor, 2) : ''}">`)}
@@ -149,7 +151,27 @@ export function criaCarro(x) {
       ${campo('Peças usadas', `<input name="pecas" maxlength="200" placeholder="ex.: óleo 5W30, filtro original" value="${esc(ex.pecas || '')}">`)}
       <div class="grade-2">${campo('Garantia até', `<input type="date" name="garantia" value="${ex.garantia_ate || ''}">`)}${campo('Tipo', `<select name="tipo"><option value="">Automático</option>${[...new Set([...M.TIPOS_SERVICO, ...(h ? [h.tipo] : [])])].map((t) => `<option ${h?.tipo === t ? 'selected' : ''}>${t}</option>`).join('')}</select>`)}</div>
       ${campo('Observações', `<input name="obs" maxlength="200" value="${esc(h?.descricao || '')}">`)}
+      <div id="comps"></div>
       ${h ? '' : '<div class="fraco">Vira uma despesa. Se for parcelado, as outras parcelas entram em Contas do carro.</div>'}${acoes(!!h)}</form>`, (d) => {
+      const comps = comprovantes($('#comps', d), h?.id), f = $('form', d);
+      $('#nota', d)?.addEventListener('change', async (ev) => {
+        const a = ev.target.files[0], dica = $('#dica-nota', d), rot = ev.target.closest('label'); ev.target.value = ''; if (!a) return;
+        dica.textContent = 'Lendo a nota…'; rot.setAttribute('aria-disabled', 'true');
+        await comps.poe(a);  // a nota já fica como comprovante
+        try {
+          const pdf = a.type === 'application/pdf';
+          if (pdf && a.size > 4.4e6) throw new Error('O PDF é grande demais para ler. Ele fica como comprovante; preencha à mão.');
+          const b64 = pdf ? await new Promise((ok, erro) => { const l = new FileReader(); l.onload = () => ok(l.result.split(',')[1]); l.onerror = () => erro(new Error('Não consegui abrir o PDF.')); l.readAsDataURL(a); }) : await preparaFoto(a);
+          const l = await D.lerNotaOficina(b64, pdf ? a.type : 'image/jpeg'), poe = (n, t) => { if (t != null && t !== '') f[n].value = t; };
+          if (/^\d{4}-\d{2}-\d{2}$/.test(l.data || '') && l.data <= R.hojeLocal()) poe('data', l.data);
+          poe('km', l.odometro && Math.round(l.odometro)); poe('valor', l.valor != null ? R.dec(l.valor, 2) : null); poe('local', l.oficina); poe('pecas', l.pecas?.slice(0, 200)); poe('obs', l.descricao?.slice(0, 200));
+          if (l.garantia_meses > 0) poe('garantia', M.somaMeses(f.data.value, Math.round(l.garantia_meses)));
+          const fora = [];
+          for (const k of l.servicos || []) { const c = f['i_' + k]; if (c) c.checked = true; else fora.push(M.servico(k)?.nome || k); }
+          dica.textContent = ['Lido. Confira antes de salvar.', fora.length ? `Fora do seu plano: ${fora.join(', ')}.` : '', l.observacao].filter(Boolean).join(' ');
+        } catch (e) { dica.textContent = e.message; }
+        rot.removeAttribute('aria-disabled');
+      });
       aoSalvar(d, async (r) => {
         const ks = itens.filter((i) => r['i_' + i.k]).map((i) => i.k), k0 = inteiro(r.km), total = R.num(r.valor) ?? 0, n = +r.n || 1;
         if (!r.data || r.data > R.hojeLocal()) { aviso('Informe a data em que foi feito.', true); return false; }
@@ -163,12 +185,13 @@ export function criaCarro(x) {
         const grupo = 'serv-' + salvo.id;
         if (n > 1) for (const [i, c] of M.parcelas({ veiculo_id: v, tipo: 'Oficina', tipo_despesa: tipo, descricao: reg.descricao, valor: parc, vencimento: M.somaMeses(r.data, 1), local: reg.local }, n, grupo, 2).entries()) await D.guardar('conta_carro', { id: `${grupo}-${i + 2}`, ...c });
         await D.guardar('manut_servico', { ...ex, id: salvo.id, veiculo_id: v, itens: ks, pecas: r.pecas?.trim() || null, garantia_ate: r.garantia || null, ...(n > 1 ? { total, parcelas: n } : {}) });
-        await pronto(h ? 'Alterado' : ks.length ? 'Feito. O próximo vencimento foi recalculado.' : 'Serviço salvo');
+        const falha = await comps.salva(salvo.id);
+        await pronto(falha || (h ? 'Alterado' : ks.length ? 'Feito. O próximo vencimento foi recalculado.' : 'Serviço salvo'), !!falha);
       });
       $('#apagar', d)?.addEventListener('click', async () => {
         const irmas = E.contas.filter((c) => c.grupo === 'serv-' + h.id && !c.pago_em);
         if (!await confirmar('Apagar serviço?', `A despesa também será apagada${irmas.length ? `, com ${irmas.length} ${irmas.length === 1 ? 'parcela' : 'parcelas'} a pagar` : ''}. Não dá para desfazer.`, 'Apagar')) return;
-        try { await D.excluir('despesas', h.id); await D.tirar('manut_servico', h.id); for (const c of irmas) await D.tirar('conta_carro', c.id); await pronto('Apagado'); } catch (e) { aviso(e.message, true); }
+        try { await D.excluir('despesas', h.id); await tiraComprovantes(h.id); await D.tirar('manut_servico', h.id); for (const c of irmas) await D.tirar('conta_carro', c.id); await pronto('Apagado'); } catch (e) { aviso(e.message, true); }
       });
     });
   }
@@ -213,7 +236,7 @@ export function criaCarro(x) {
       $('#ed', d)?.addEventListener('click', () => formConta(c.veiculo_id, c));
       aoSalvar(d, async (r) => {
         if (paga) {
-          if (E.despesas.some((z) => z.id === c.despesa_id)) await D.excluir('despesas', c.despesa_id);
+          if (E.despesas.some((z) => z.id === c.despesa_id)) { await D.excluir('despesas', c.despesa_id); await tiraComprovantes(c.despesa_id); }
           await D.guardar('conta_carro', { ...c, pago_em: null, despesa_id: null });
           return pronto('Pagamento desfeito');
         }
@@ -282,7 +305,7 @@ export function criaCarro(x) {
     for (const h of d.hist) {
       l.push({ t: `${br(h.data)}${h.km ? ' · ' + km(h.km) : ''}`, n: true, s: 11, antes: 12, junto: 40, dir: R.reais(h.extra?.total ?? h.valor) }, { t: nomeServico(h) });
       if (h.extra?.itens?.length && h.descricao && h.descricao !== nomeServico(h)) l.push({ t: h.descricao, cor: 0.35 });
-      const m = [h.local && 'Oficina: ' + h.local, h.extra?.pecas && 'Peças: ' + h.extra.pecas, h.extra?.garantia_ate && 'Garantia até ' + br(h.extra.garantia_ate)].filter(Boolean); if (m.length) l.push({ t: m.join(' · '), cor: 0.35 });
+      const m = [h.local && 'Oficina: ' + h.local, h.extra?.pecas && 'Peças: ' + h.extra.pecas, h.extra?.garantia_ate && 'Garantia até ' + br(h.extra.garantia_ate), temComp(h.id) ? 'Com comprovante guardado' : 'Sem comprovante'].filter(Boolean); if (m.length) l.push({ t: m.join(' · '), cor: 0.35 });
     }
     l.push({ t: 'Relatório feito com os registros do proprietário no dryver. Não é laudo técnico nem certifica as condições mecânicas do veículo.', s: 8, cor: 0.45, antes: 24 });
     return l;
