@@ -6,7 +6,7 @@ import * as M from './manutencao.js';
 import { criaPdf } from './pdf.js';
 import { linkWhats } from './orcamentos.js';
 
-const T = globalThis.dryverTags;
+const T = globalThis.dryverTags, O = globalThis.dryverOlho;  // O.reais some com o olho fechado; o PDF usa R.reais
 const COR = { vencido: 'ruim', proximo: 'perto', ok: 'bom', pago: 'bom' }, ROT = { vencido: 'Vencido', proximo: 'Próximo', ok: 'Em dia', pago: 'Paga', sem_registro: 'Sem registro', sem_intervalo: 'Sem intervalo' };
 const br = (d) => (d ? d.split('-').reverse().join('/') : '');
 const km = (n) => Math.round(n).toLocaleString('pt-BR') + ' km';
@@ -51,7 +51,7 @@ export function criaCarro(x) {
     const d = dados(v), f = d.ficha, ativos = E.veiculos.filter((z) => z.ativo !== false || z.id === v);
     const abertas = d.contas.filter((z) => z.s.estado !== 'pago'), pagas = d.contas.filter((z) => z.s.estado === 'pago').reverse();
     const pendentes = d.plano.some((s) => s.estado === 'vencido' || s.estado === 'proximo');
-    const linhaConta = ({ c, s }) => `<li data-conta="${esc(c.id)}"><div class="det"><div class="t">${esc(nomeConta(c))}</div><div class="o quebra">${esc(s.texto)}</div></div><div class="tot">${R.reais(c.valor)}<small>${s.estado === 'ok' ? '' : selo(s.estado)}</small></div></li>`;
+    const linhaConta = ({ c, s }) => `<li data-conta="${esc(c.id)}"><div class="det"><div class="t">${esc(nomeConta(c))}</div><div class="o quebra">${esc(s.texto)}</div></div><div class="tot">${O.reais(c.valor)}<small>${s.estado === 'ok' ? '' : selo(s.estado)}</small></div></li>`;
     const hist = verTudo ? d.hist : d.hist.slice(0, 5);
     casca(`
       ${ativos.length > 1 ? `<div class="filtros"><select id="c-carro" aria-label="Carro">${ativos.map((z) => `<option value="${z.id}" ${z.id === v ? 'selected' : ''}>${esc(z.nome)}</option>`).join('')}</select></div>` : ''}
@@ -68,7 +68,7 @@ export function criaCarro(x) {
         ${abertas.length ? `<ul class="lista compacta">${abertas.map(linhaConta).join('')}</ul>` : '<p class="mudo">Nenhuma conta a pagar. Cadastre IPVA, licenciamento, seguro, multas e parcelas.</p>'}
         ${pagas.length ? `<button class="btn pequeno fantasma" id="c-pagas">${verPagas ? 'Esconder' : 'Ver'} pagas (${pagas.length})</button>${verPagas ? `<ul class="lista compacta">${pagas.map(linhaConta).join('')}</ul>` : ''}` : ''}</section>
       <section class="cartao"><div class="linha"><h2>Histórico de manutenção</h2>${d.hist.length ? '<button class="btn pequeno fantasma" id="c-pdf">PDF</button>' : ''}</div>
-        ${hist.length ? `<ul class="lista compacta">${hist.map((h) => `<li data-serv="${esc(h.id)}"><div class="det"><div class="t">${esc(nomeServico(h))}</div><div class="o quebra">${esc([br(h.data), h.km ? km(h.km) : '', h.local, temComp(h.id) ? 'com comprovante' : ''].filter(Boolean).join(' · '))}</div>${h.extra?.garantia_ate && h.extra.garantia_ate >= d.hoje ? `<div class="o">garantia até ${br(h.extra.garantia_ate)}</div>` : ''}</div><div class="tot">${R.reais(h.extra?.total ?? h.valor)}</div></li>`).join('')}</ul>
+        ${hist.length ? `<ul class="lista compacta">${hist.map((h) => `<li data-serv="${esc(h.id)}"><div class="det"><div class="t">${esc(nomeServico(h))}</div><div class="o quebra">${esc([br(h.data), h.km ? km(h.km) : '', h.local, temComp(h.id) ? 'com comprovante' : ''].filter(Boolean).join(' · '))}</div>${h.extra?.garantia_ate && h.extra.garantia_ate >= d.hoje ? `<div class="o">garantia até ${br(h.extra.garantia_ate)}</div>` : ''}</div><div class="tot">${O.reais(h.extra?.total ?? h.valor)}</div></li>`).join('')}</ul>
         ${d.hist.length > 5 ? `<button class="btn pequeno fantasma" id="c-tudo">${verTudo ? 'Mostrar menos' : `Ver tudo (${d.hist.length})`}</button>` : ''}` : '<p class="mudo">Os serviços marcados como feitos aparecem aqui.</p>'}</section>
       <section class="cartao"><h2>Custo do ano</h2><p class="mudo">Quanto o carro custa para rodar e quanto sai do bolso, com projeção.</p><button class="btn largo" id="c-custo" style="margin-top:12px">Calcular</button></section>`);
     const liga = (id, fn) => $(id, app)?.addEventListener('click', fn);
@@ -229,7 +229,7 @@ export function criaCarro(x) {
   function verConta(c) {
     const paga = !!c.pago_em, s = M.situacaoConta(c, R.hojeLocal());
     let desp = null;
-    abrir(`<form class="pilha" novalidate><h2>${esc(nomeConta(c))}</h2><p>${selo(s.estado)} ${esc(s.texto)} · ${R.reais(c.valor)}</p>
+    abrir(`<form class="pilha" novalidate><h2>${esc(nomeConta(c))}</h2><p>${selo(s.estado)} ${esc(s.texto)} · ${O.reais(c.valor)}</p>
       ${paga ? '' : `<div class="grade-2">${campo('Pago em', `<input type="date" name="data" value="${R.hojeLocal()}">`)}${campo('Valor pago', `<input name="valor" inputmode="numeric" data-moeda value="${R.dec(c.valor, 2)}">`)}</div>
       <div class="fraco">Ao marcar como paga, a despesa entra no Histórico.</div>`}
       <div class="acoes"><button type="button" class="btn fantasma esq" id="cancelar">Fechar</button>${paga ? '<button class="btn primario">Desfazer pagamento</button>' : '<button type="button" class="btn" id="ed">Editar</button><button class="btn primario">Marcar como paga</button>'}</div></form>`, (d) => {
@@ -282,7 +282,7 @@ export function criaCarro(x) {
       const contas = deCarro(E.contas, v), fixos = { ipva: j.gastos.ipva_anual, seguro: j.gastos.seguro_anual };
       const op = [[ano, `${ano}-01-01`, `${ano}-12-31`], ['Próximos 12 meses', M.somaDias(hoje, 1), M.somaDias(hoje, 365)]];
       const mostra = (i) => {
-        const c = M.custoPeriodo(op[i][1], op[i][2], custos, contas, fixos, hoje), linha = (z) => `<li><span>${esc(z.nome)}${z.informado ? ' <small>(valor do painel)</small>' : ''}</span><b>${R.reais(z.total)}</b></li>`, total = (t, z) => `<div class="metrica"><div class="rotulo">${t}</div><div class="valor">${R.reais(z.total)}</div><div class="sub">${i ? 'projeção' : `${R.reais(z.gasto)} até hoje`}</div></div>`;
+        const c = M.custoPeriodo(op[i][1], op[i][2], custos, contas, fixos, hoje), linha = (z) => `<li><span>${esc(z.nome)}${z.informado ? ' <small>(valor do painel)</small>' : ''}</span><b>${O.reais(z.total)}</b></li>`, total = (t, z) => `<div class="metrica"><div class="rotulo">${t}</div><div class="valor">${O.reais(z.total)}</div><div class="sub">${i ? 'projeção' : `${O.reais(z.gasto)} até hoje`}</div></div>`;
         const fora = c.linhas.filter((z) => !z.uso);
         return `<div class="grade-2">${total('Custo de uso', c.uso)}${total('Sai do bolso', c.bolso)}</div>
           <h3 style="margin-top:16px">Custo de uso</h3><ul class="calc-contas">${c.linhas.filter((z) => z.uso).map(linha).join('') || '<li><span>Nada lançado</span></li>'}</ul>

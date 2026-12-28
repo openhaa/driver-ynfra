@@ -1,6 +1,7 @@
 import * as R from './regras.js';
 import * as D from './dados.js';
 import './tags.js';
+import './olho.js';
 import { criaConferencia } from './mapa.js';
 import { mesmoNome } from './rota.js';
 import { versaoNova, atualiza, retoma } from './versao.js';
@@ -14,6 +15,7 @@ import * as A from './avisos.js';
 import { FORMAS, textoOrcamento, telefoneBR, linkWhats, minPrevisto, compara, resumoReal, pct } from './orcamentos.js';
 
 const T = globalThis.dryverTags;
+const O = globalThis.dryverOlho;  // O.reais: valor na tela, some com o olho fechado. R.reais: sempre o valor de verdade.
 const $ = (s, el = document) => el.querySelector(s);
 const app = $('#app');
 const dlg = $('#dialogo');
@@ -56,7 +58,7 @@ const TIPOS = {
 // ---------- utilidades ----------
 let tAviso;
 function aviso(msg, erro = false) {
-  const a = $('#aviso'); a.textContent = msg; a.className = 'visivel' + (erro ? ' erro' : '');
+  const a = $('#aviso'); a.textContent = O.texto(msg); a.className = 'visivel' + (erro ? ' erro' : '');
   clearTimeout(tAviso); tAviso = setTimeout(() => { a.className = ''; }, erro ? 4500 : 2600);
 }
 // Foco no título ao abrir: assim o teclado do iPhone não sobe sozinho.
@@ -152,17 +154,25 @@ function todosItens() {
 }
 
 // ---------- casca ----------
+// Celular: marca no alto e abas embaixo. A partir de 960 px: menu na lateral e título da tela (styles.css).
+const TITULOS = { inicio: 'Início', historico: 'Histórico', carro: 'Carro', ajustes: 'Ajustes' };
 function casca(conteudo) {
   const email = E.usuario?.email || '';
-  app.innerHTML = `<main class="principal">
-      <header class="topo"><div class="marca"><img src="assets/marca.png" alt=""><h1 class="wordmark"><img src="assets/wordmark.png" alt="dryver"><small>CONTROLE DE ABASTECIMENTO</small></h1></div><div class="topo-dir"><div class="usuario">${D.modoLocal ? '<span class="selo">modo local</span>' : esc(email)}</div><button class="tema-bt" id="tema-bt" aria-label="${temaClaro() ? 'Usar tema escuro' : 'Usar tema claro (sol forte)'}">${temaClaro() ? I.lua : I.sol}</button></div></header>
-      ${conteudo}
+  const marca = (tag) => `<div class="marca"><img src="assets/marca.png" alt=""><${tag} class="wordmark"><img src="assets/wordmark.png" alt="dryver"><small>CONTROLE DE ABASTECIMENTO</small></${tag}></div>`;
+  const link = ([k, n]) => `<a href="#${k}" class="${E.aba === k ? 'ativa' : ''}"${E.aba === k ? ' aria-current="page"' : ''}>${I[k]}<span>${n}</span></a>`;
+  app.innerHTML = `<div class="casca">
+    <div class="lateral">${marca('div')}<button class="btn primario so-pc" data-lancar>${I.mais} Novo lançamento</button>
+      <nav class="abas" aria-label="Telas">${ABAS.slice(0, 3).map(link).join('')}<a href="${PAINEL_URL}">${I.painel}<span>Painel</span></a>${ABAS.slice(3).map(link).join('')}</nav></div>
+    <main class="principal tela-${E.aba}">
+      <header class="topo">${marca('h1')}<h1 class="titulo-tela so-pc">${TITULOS[E.aba]}</h1><div class="topo-dir"><div class="usuario">${D.modoLocal ? '<span class="selo">modo local</span>' : esc(email)}</div><button class="tema-bt" id="olho-bt" aria-label="${O.rotulo()}" title="${O.rotulo()}">${O.icone()}</button><button class="tema-bt" id="tema-bt" aria-label="${temaClaro() ? 'Usar tema escuro' : 'Usar tema claro (sol forte)'}">${temaClaro() ? I.lua : I.sol}</button></div></header>
+      <div class="conteudo">${conteudo}</div>
     </main>
-    <button class="fab" id="fab" aria-label="Novo lançamento">${I.mais}</button>
-    <nav class="abas">${ABAS.slice(0, 3).map(([k, n]) => `<a href="#${k}" class="${E.aba === k ? 'ativa' : ''}">${I[k]}<span>${n}</span></a>`).join('')}<a href="${PAINEL_URL}">${I.painel}<span>Painel</span></a>${ABAS.slice(3).map(([k, n]) => `<a href="#${k}" class="${E.aba === k ? 'ativa' : ''}">${I[k]}<span>${n}</span></a>`).join('')}</nav>`;
-  $('#fab').onclick = escolherNovo;
+    <button class="fab" id="fab" data-lancar aria-label="Novo lançamento">${I.mais}</button></div>`;
+  app.querySelectorAll('[data-lancar]').forEach((b) => { b.onclick = escolherNovo; });
+  $('#olho-bt').onclick = () => { O.muda(); $('#olho-bt')?.focus({ preventScroll: true }); };
   $('#tema-bt').onclick = () => { aplicaTema(temaClaro() ? 'escuro' : 'claro'); render(); };
 }
+window.addEventListener('olho', () => { if (E.usuario && $('.casca')) render(); });
 function render() {
   const aba = (location.hash.slice(1) || 'inicio').split('/')[0];
   E.aba = ABAS.some(([k]) => k === aba) ? aba : 'inicio';
@@ -183,7 +193,7 @@ function itemHtml(it) {
   } else if (it.t === 'corrida') {
     t = `${x.app}${x.tipo ? ' ' + x.tipo : ''} · ${x.inicio}`;
     o = [x.km != null ? R.dec(x.km, 1) + ' km' : '', x.minutos ? x.minutos + ' min' : '', x.cliente, trajetoDe(x), x.pagamento].filter(Boolean).join(' · ');
-    sub = [Number(x.gorjeta) ? 'gorjeta ' + R.reais(x.gorjeta) : '', Number(x.pedagio) ? 'pedágio −' + R.reais(x.pedagio) : ''].filter(Boolean).join(' · ');
+    sub = [Number(x.gorjeta) ? 'gorjeta ' + O.reais(x.gorjeta) : '', Number(x.pedagio) ? 'pedágio −' + O.reais(x.pedagio) : ''].filter(Boolean).join(' · ');
   } else if (it.t === 'jornada') {
     t = 'Jornada · ' + R.duracaoCurta(R.tempoJornada(x));
     o = [`${R.horaLocal(new Date(x.inicio))}–${R.horaLocal(new Date(x.fim))}`, (x.pausas || []).length ? (x.pausas.length + (x.pausas.length === 1 ? ' pausa' : ' pausas')) : '', quem(x)].filter(Boolean).join(' · ');
@@ -198,8 +208,8 @@ function itemHtml(it) {
   const sinal = it.t === 'corrida' ? '+' : '−';
   const icone = it.t === 'abast' && R.ehEletrico(x.combustivel) ? I.raio : TIPOS[it.t].ic;
   return `<li data-t="${it.t}" data-id="${x.id}"><div class="ic ${cls}">${icone}</div>
-    <div class="det"><div class="t">${esc(t)}</div><div class="o">${esc(o) || '&nbsp;'}</div>${etiquetas(x.tags)}</div>
-    <div class="tot">${sinal} ${R.reais(it.valor)}${sub ? `<small>${esc(sub)}</small>` : ''}</div></li>`;
+    <div class="det"><div class="t">${esc(t)}</div><div class="o">${esc(O.texto(o)) || '&nbsp;'}</div>${etiquetas(x.tags)}</div>
+    <div class="tot">${sinal} ${O.reais(it.valor)}${sub ? `<small>${esc(sub)}</small>` : ''}</div></li>`;
 }
 // Mostra quem lançou quando não foi a pessoa logada (ex.: Lenita).
 function quem(x) {
@@ -391,7 +401,7 @@ function telaInicio() {
   const ultimoKml = [...E.abastecimentos].reverse().find((a) => cons[a.id]);
   const odo = R.ultimoOdometro(veiculoPadrao(), E.abastecimentos, E.despesas);
   const ultimos = todosItens().slice(0, 8);
-  casca(`
+  casca(`<div class="ini-a">
     ${cartaoJornada()}
     ${!E.veiculos.length ? `<div class="faixa">Cadastre seu carro em <a href="#ajustes">Ajustes</a> para separar os lançamentos por veículo.</div>` : ''}
     <div class="atalhos">
@@ -406,16 +416,16 @@ function telaInicio() {
     <div class="faixa" id="faixa-dinheiro" hidden></div>
     ${carro.resumoInicio()}
     ${cartaoOrcamentos()}
-    <section class="cartao">
+    </div><section class="cartao ini-mes">
       <h3>${esc(nomeMes(mes))}</h3>
       <div class="grade-2 resumo-4">
-        <div class="metrica"><div class="rotulo">Combustível</div><div class="valor">${R.reais(res.combustivel)}</div><div class="sub">${res.abastecimentos} abastec. · ${R.dec(res.litros, 1)} L${res.kwh ? ' · ' + R.dec(res.kwh, 0) + ' kWh' : ''}</div></div>
-        <div class="metrica"><div class="rotulo">Despesas</div><div class="valor">${R.reais(res.despesas)}</div><div class="sub">manutenção, pedágio e outros</div></div>
-        <div class="metrica"><div class="rotulo">Corridas lançadas</div><div class="valor">${R.reais(res.ganhos)}</div><div class="sub">${res.corridas} ${res.corridas === 1 ? 'corrida' : 'corridas'} (99 e particular)</div></div>
+        <div class="metrica"><div class="rotulo">Combustível</div><div class="valor">${O.reais(res.combustivel)}</div><div class="sub">${res.abastecimentos} abastec. · ${R.dec(res.litros, 1)} L${res.kwh ? ' · ' + R.dec(res.kwh, 0) + ' kWh' : ''}</div></div>
+        <div class="metrica"><div class="rotulo">Despesas</div><div class="valor">${O.reais(res.despesas)}</div><div class="sub">manutenção, pedágio e outros</div></div>
+        <div class="metrica"><div class="rotulo">Corridas lançadas</div><div class="valor">${O.reais(res.ganhos)}</div><div class="sub">${res.corridas} ${res.corridas === 1 ? 'corrida' : 'corridas'} (99 e particular)</div></div>
         <div class="metrica"><div class="rotulo">Último consumo</div><div class="valor">${ultimoKml ? R.dec(cons[ultimoKml.id].kml, 1) + ' ' + R.unidadeConsumo(ultimoKml.combustivel) : '—'}</div><div class="sub">${odo ? 'odômetro ' + odo.toLocaleString('pt-BR') + ' km' : 'informe o odômetro'}</div></div>
       </div>
     </section>
-    <section class="cartao"><div class="linha"><h3>Últimos lançamentos</h3><a class="btn pequeno fantasma" href="#historico">Ver tudo</a></div>${listaAgrupada(ultimos)}</section>`);
+    <section class="cartao ini-ult"><div class="linha"><h3>Últimos lançamentos</h3><a class="btn pequeno fantasma" href="#historico">Ver tudo</a></div>${listaAgrupada(ultimos)}</section>`);
   app.querySelectorAll('[data-ir-carro]').forEach((li) => { li.onclick = () => { location.hash = 'carro'; }; });
   $('[data-coletar]', app).onclick = coletar;
   $('[data-prints]', app).onclick = () => { if (!lendoPrints) escolhaPrints.click(); };
@@ -450,10 +460,10 @@ function pintaColeta() {
   b.disabled = !!coletandoAqui || R.coletaAtiva(E.coleta, Date.now(), K.temExtensao());
   // No computador sem a extensão o botão também funciona, mas pede a coleta ao Chrome que tem a extensão.
   const semExt = !b.disabled && K.temPasta() && matchMedia('(pointer: fine)').matches && !K.temExtensao();
-  $('small', b).textContent = coletandoAqui || R.textoColeta(E.coleta) + (semExt ? ' · A extensão não está neste Chrome.' : '');
+  $('small', b).textContent = O.texto(coletandoAqui || R.textoColeta(E.coleta)) + (semExt ? ' · A extensão não está neste Chrome.' : '');
   const p = $('[data-prints]', app);
   p.disabled = !!lendoPrints;
-  $('small', p).textContent = lendoPrints || 'escolha as fotos e o dryver lança as corridas';
+  $('small', p).textContent = O.texto(lendoPrints) || 'escolha as fotos e o dryver lança as corridas';
   const fx = $('#faixa-dinheiro', app), n = E.aConfirmar.length;
   fx.hidden = !n;
   if (n) { fx.innerHTML = `${n === 1 ? 'Uma corrida em dinheiro espera' : n + ' corridas em dinheiro esperam'} o valor que você recebeu. <a href="#">Conferir</a>`; $('a', fx).onclick = (e) => { e.preventDefault(); confereDinheiro(); }; }
@@ -634,13 +644,13 @@ function telaHistorico() {
       <select id="f-tipo">${[['tudo', 'Tudo'], ['abast', 'Abastecimentos'], ['corrida', 'Corridas'], ['despesa', 'Despesas'], ['jornada', 'Jornadas']].map(([k, n]) => `<option value="${k}" ${k === E.filtroTipo ? 'selected' : ''}>${n}</option>`).join('')}</select>
       ${tags.length ? `<select id="f-tag" aria-label="Tag"><option value="">Todas as tags</option>${opcoes(tags, E.filtroTag)}</select>` : ''}
     </div>
-    <div class="grade-3" style="margin-bottom:12px">
-      <div class="metrica"><div class="rotulo">Combustível</div><div class="valor" style="font-size:1rem">${R.reais(tot('abast'))}</div></div>
-      <div class="metrica"><div class="rotulo">Despesas</div><div class="valor" style="font-size:1rem">${R.reais(tot('despesa'))}</div></div>
-      <div class="metrica"><div class="rotulo">Corridas</div><div class="valor" style="font-size:1rem">${R.reais(tot('corrida'))}</div></div>
+    <div class="grade-3 hist-tot">
+      <div class="metrica"><div class="rotulo">Combustível</div><div class="valor">${O.reais(tot('abast'))}</div></div>
+      <div class="metrica"><div class="rotulo">Despesas</div><div class="valor">${O.reais(tot('despesa'))}</div></div>
+      <div class="metrica"><div class="rotulo">Corridas</div><div class="valor">${O.reais(tot('corrida'))}</div></div>
     </div>
     ${E.filtroTipo === 'tudo' || E.filtroTipo === 'corrida' ? cartaoReal() + cartaoOrcTags() : ''}
-    <section class="cartao">${listaAgrupada(itens)}</section>`);
+    <section class="cartao hist-lista">${listaAgrupada(itens)}</section>`);
   $('#f-mes').onchange = (e) => { E.filtroMes = e.target.value; render(); };
   $('#f-tipo').onchange = (e) => { E.filtroTipo = e.target.value; render(); };
   $('#f-tag')?.addEventListener('change', (e) => { E.filtroTag = e.target.value; render(); });
@@ -1722,7 +1732,7 @@ const corridaDo = (o) => (o.corrida_id ? E.corridas.find((c) => c.id === o.corri
 const orcAbertos = () => E.orcamentos.filter((o) => !corridaDo(o)).sort((a, b) => (a.data + a.hora).localeCompare(b.data + b.hora));
 const orcLinha = (o) => `<li data-orc="${esc(o.id)}"><div class="ic corrida">${I.pessoa}</div>
   <div class="det"><div class="t">${esc(o.cliente)}</div><div class="o">${esc([`${dataCurta(o.data)} às ${o.hora || '—'}${o.data < R.hojeLocal() ? ' (já passou)' : ''}`, [o.origem, ...(o.destinos || [])].filter(Boolean).join(' → ')].filter(Boolean).join(' · '))}</div>${etiquetas(o.tags)}</div>
-  <div class="tot">${R.reais(o.preco)}</div></li>`;
+  <div class="tot">${O.reais(o.preco)}</div></li>`;
 let todosOrc = false;
 function cartaoOrcamentos() {
   const l = orcAbertos(); if (!l.length) return '';
@@ -1771,7 +1781,7 @@ function verOrcamento(o) {
   const c = corridaDo(o), texto = textoOrcamento(o), x = c && compara(o, c);
   const li = (n, l, fmt) => `<li><span>${n}</span><b>${l ? `${fmt(l.previsto)} → ${fmt(l.real)} (${pct(l.dif)})` : 'não medido'}</b></li>`;
   abrir(`<div class="pilha"><h2>${esc(o.cliente)}</h2>
-    <p class="orc-texto">${esc(texto)}</p>
+    <p class="orc-texto">${esc(O.texto(texto))}</p>
     ${c ? `<h3>Orçado x real</h3><ul class="calc-contas">${li('Km', x.km, (v) => R.dec(v, 1))}${li('Tempo', x.min, (v) => R.duracaoCurta(v * 60000))}</ul>
       ${x.km && x.min ? '' : '<p class="fraco">Para medir, informe na corrida o km do hodômetro e o horário de início e fim.</p>'}
       <button type="button" class="btn largo" id="o-corrida">Abrir a corrida lançada</button>`
