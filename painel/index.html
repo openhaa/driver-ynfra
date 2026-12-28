@@ -16,11 +16,24 @@
   <script src="../vendor/d3.min.js"></script>
   <script src="km-uso.js"></script>
   <script src="../js/tags.js"></script>
+  <script src="../js/olho.js"></script>
   <script src="dash.js"></script>
 </head>
 <body>
 <div id="dash-root">
-<a class="volta-site" href="../" aria-label="Voltar ao site">‹ Início</a>
+<!-- Menu da lateral: só no computador (painel.css). Igual ao de js/app.js. -->
+<div class="lateral-site">
+  <div class="marca-site"><img src="../assets/marca.png" alt=""><img src="../assets/wordmark.png" alt="dryver"></div>
+  <button type="button" class="novo-site" onclick="document.querySelector('.pm .fab').click()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Novo lançamento</button>
+  <nav aria-label="Telas">
+    <a href="../#inicio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg><span>Início</span></a>
+    <a href="../#historico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg><span>Histórico</span></a>
+    <a href="../#carro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 17h14M3 13l2-6h14l2 6v4h-2"/><path d="M5 17H3v-4"/><circle cx="7.5" cy="17" r="1.5"/><circle cx="16.5" cy="17" r="1.5"/></svg><span>Carro</span></a>
+    <a href="./" class="ativa" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Painel</span></a>
+    <a href="../#ajustes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg><span>Ajustes</span></a>
+  </nav>
+</div>
+<div class="topo-site"><button type="button" id="olho-bt"></button><a class="volta-site" href="../" aria-label="Voltar ao site">‹ Início</a></div>
 <style>
 #dash-root{--dash-gutter:0}
 .pm{--pm-blue:#7a22e5;--pm-violet:#a66bff;--pm-cyan:#00e5ff;--pm-green:#34d399;--pm-yellow:#fbbf24;--pm-red:#f87171;
@@ -274,6 +287,7 @@
 <div class="pm" data-read lang="pt-BR">
   <header id="topo" class="hero2">
     <div class="hero-txt">
+      <h1 class="titulo-pc">Painel</h1>
       <div class="marca-dryver"><img src="../assets/marca.png" alt="" width="64"><h1 class="wordmark"><img class="wm" src="../assets/wordmark.png" alt="dryver"><small>PAINEL DO MOTORISTA</small></h1></div>
       <p class="lead"><span data-draw="resumo" class="dash-skeleton"></span></p>
     </div>
@@ -869,10 +883,12 @@
 </div>
 <script>
 (function(){
-  const brl=v=>v==null||!isFinite(v)?'—':v.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+  const O=window.dryverOlho,brl=O.reais;  // olho fechado: todo valor em reais vira pontinhos
   const num=(v,d=0)=>v==null||!isFinite(v)?'—':v.toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d});
   const pct=v=>v==null||!isFinite(v)?'—':(v*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%';
   window.pmFmt={brl,num,pct};
+  const olhoBt=document.getElementById('olho-bt'),pintaOlho=()=>{olhoBt.innerHTML=O.icone();olhoBt.title=O.rotulo();olhoBt.setAttribute('aria-label',O.rotulo());};
+  olhoBt.onclick=()=>O.muda();pintaOlho();window.addEventListener('olho',()=>{pintaOlho();dash.setParams({});});
   // Tags: botão nas tabelas que abre a folha de edição.
   (()=>{const T=window.dryverTags,folha=document.getElementById('tags-folha'),q=s=>folha.querySelector(s);let salvar=null,volta=null;
     const fecha=()=>{folha.hidden=true;salvar=null;if(volta&&volta.isConnected)volta.focus();};
@@ -920,14 +936,14 @@
   dash.calc('destaques',{title:'Destaques e recordes',description:'Recordes de corridas, dias, semanas (segunda a domingo) e meses dentro dos filtros. Km = km com passageiro; horas = tempo em corrida.',inputs:['filtradas','combustivel'],fn:(rs,comb)=>{
     const ckm=(comb[0]&&comb[0].custo_km)||0;const out=[];if(!rs.length)return out;
     const dt=s=>s.split('-').reverse().map((x,i)=>i==2?x.slice(2):x).join('/');
-    const desc=r=>`${dt(r.data)} ${r.inicio||''} · ${r.app} ${r.tipo||''} · ${r.km.toLocaleString('pt-BR')} km · ${Math.round(r.duracao_min)} min · R$ ${r.recebido.toLocaleString('pt-BR',{minimumFractionDigits:2})}`;
+    const desc=r=>`${dt(r.data)} ${r.inicio||''} · ${r.app} ${r.tipo||''} · ${r.km.toLocaleString('pt-BR')} km · ${Math.round(r.duracao_min)} min · ${brl(r.recebido)}`;
     const by=(f,cmp)=>rs.reduce((a,b)=>cmp(f(b),f(a))?b:a);
     const v=rs.filter(r=>r.km>0),pos=rs.filter(r=>r.recebido>0),km1=rs.filter(r=>r.km>=1);
     const longa=by(r=>r.km,(x,y)=>x>y);out.push({id:'longa',titulo:'Viagem mais longa',valor:longa.km,unidade:'km',detalhe:desc(longa)});
     if(v.length){const c=v.reduce((a,b)=>b.km<a.km?b:a);out.push({id:'curta',titulo:'Viagem mais curta',valor:c.km,unidade:'km',detalhe:desc(c)});}
     const bp=by(r=>r.recebido,(x,y)=>x>y);out.push({id:'bem_paga',titulo:'Viagem mais bem paga',valor:bp.recebido,unidade:'brl',detalhe:desc(bp)});
     if(pos.length){const m=pos.reduce((a,b)=>b.recebido<a.recebido?b:a);out.push({id:'menor_ganho',titulo:'Viagem com menor ganho',valor:m.recebido,unidade:'brl',detalhe:desc(m)});}
-    if(km1.length){const m=km1.reduce((a,b)=>b.recebido/b.km>a.recebido/a.km?b:a);out.push({id:'custo_beneficio',titulo:'Melhor custo-benefício (maior R$ por km, 1 km ou mais)',valor:+(m.recebido/m.km).toFixed(2),unidade:'brl_km',detalhe:desc(m)+` · lucro estimado R$ ${(m.recebido-m.km*ckm).toLocaleString('pt-BR',{maximumFractionDigits:2})}`});}
+    if(km1.length){const m=km1.reduce((a,b)=>b.recebido/b.km>a.recebido/a.km?b:a);out.push({id:'custo_beneficio',titulo:'Melhor custo-benefício (maior R$ por km, 1 km ou mais)',valor:+(m.recebido/m.km).toFixed(2),unidade:'brl_km',detalhe:desc(m)+` · lucro estimado ${brl(m.recebido-m.km*ckm)}`});}
     const vh=rs.filter(r=>r.km>=1&&r.duracao_min>=3&&r.recebido>0&&!/cancelad/i.test(r.tipo||''));
     if(vh.length){const ph=r=>r.recebido/(r.duracao_min/60),pk=r=>r.recebido/r.km;
       const a=vh.reduce((x,y)=>ph(y)>ph(x)?y:x),b=vh.reduce((x,y)=>ph(y)<ph(x)?y:x),c=vh.reduce((x,y)=>pk(y)>pk(x)?y:x),e=vh.reduce((x,y)=>pk(y)<pk(x)?y:x);
@@ -941,7 +957,7 @@
     const D=grp(r=>r.data),W=grp(r=>monday(r.data)),M=grp(r=>r.data.slice(0,7));
     const mx=(a,f)=>a.reduce((x,y)=>f(y)>f(x)?y:x),mn=(a,f)=>a.reduce((x,y)=>f(y)<f(x)?y:x);
     const lab={d:k=>dt(k),w:k=>'semana de '+dt(k),m:mes};
-    const add=(id,titulo,o,campo,unidade,l)=>out.push({id,titulo,valor:+o[campo].toFixed(2),unidade,detalhe:`${l(o.k)} · ${o.n} ${o.n===1?"corrida":"corridas"} · R$ ${o.rec.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})} · ${o.km.toLocaleString('pt-BR',{maximumFractionDigits:0})} km · ${o.h.toLocaleString('pt-BR',{maximumFractionDigits:1})} h`});
+    const add=(id,titulo,o,campo,unidade,l)=>out.push({id,titulo,valor:+o[campo].toFixed(2),unidade,detalhe:`${l(o.k)} · ${o.n} ${o.n===1?"corrida":"corridas"} · ${brl(o.rec)} · ${o.km.toLocaleString('pt-BR',{maximumFractionDigits:0})} km · ${o.h.toLocaleString('pt-BR',{maximumFractionDigits:1})} h`});
     add('melhor_mes','Melhor mês em ganhos',mx(M,o=>o.rec),'rec','brl',lab.m);
     add('melhor_dia','Melhor dia em ganhos',mx(D,o=>o.rec),'rec','brl',lab.d);
     add('melhor_semana','Melhor semana em ganhos',mx(W,o=>o.rec),'rec','brl',lab.w);
@@ -1049,7 +1065,7 @@
     const svg=d3.select(el).append('svg').attr('viewBox',`0 0 ${W} ${H}`).attr('height',H).attr('role','img').attr('aria-label',label);
     const gid='pmb'+Math.random().toString(36).slice(2,8);const lg=svg.append('defs').append('linearGradient').attr('id',gid).attr('x1',0).attr('y1',0).attr('x2',0).attr('y2',1);lg.append('stop').attr('offset',0).attr('stop-color','#7aa2ff');lg.append('stop').attr('offset',1).attr('stop-color','#8b5cf6');
     const ticks=y.ticks(4);const tg=svg.append('g');
-    const tl=tg.selectAll('text').data(ticks).join('text').attr('x',0).attr('y',t=>y(t)+4).text(t=>num(t));
+    const tl=tg.selectAll('text').data(ticks).join('text').attr('x',0).attr('y',t=>y(t)+4).text(t=>window.dryverOlho.fechado()?'••':num(t));
     let lw=0;tl.each(function(){lw=Math.max(lw,this.getComputedTextLength())});m.l=lw+8;
     tg.selectAll('line').data(ticks).join('line').attr('x1',m.l).attr('x2',W-m.r).attr('y1',t=>y(t)).attr('y2',t=>y(t)).style('stroke','var(--cds-chart-grid)');
     const x=d3.scaleBand().domain(rows.map(r=>r[xKey])).range([m.l,W-m.r]).padding(.2);
@@ -1076,7 +1092,7 @@
     d.data.filter(r=>!r.id.startsWith('gorjeta')).forEach(r=>{const t=document.createElement('div');t.className='tile'+(/^(mais_|melhor|bem_paga|custo_beneficio)/.test(r.id)?' bom':/^(menos_|menor|pior)/.test(r.id)?' ruim':'');t.id='rec-'+r.id;
       const k=document.createElement('div');k.className='k';k.textContent=r.titulo;const v=document.createElement('div');v.className='v';const sp=document.createElement('span');sp.dataset.source='destaques';sp.dataset.field='valor';sp.dataset.where='id='+r.id;sp.textContent=fmtU(r.valor,r.unidade);v.append(sp);
       const n=document.createElement('div');n.className='n';n.textContent=r.detalhe;t.append(k,v,n);el.append(t);});});
-  const dest=(name,id,field)=>dash.draw(name,(el)=>{const d=dash.data('destaques');if(d.status==='loading')return;el.classList.remove('dash-skeleton');const r=d.status==='ok'&&d.data.find(x=>x.id===id);el.textContent=r?(field==='valor'?fmtU(r.valor,r.unidade):r.detalhe):(field==='valor'?'R$ 0,00':'');});
+  const dest=(name,id,field)=>dash.draw(name,(el)=>{const d=dash.data('destaques');if(d.status==='loading')return;el.classList.remove('dash-skeleton');const r=d.status==='ok'&&d.data.find(x=>x.id===id);el.textContent=r?(field==='valor'?fmtU(r.valor,r.unidade):r.detalhe):(field==='valor'?brl(0):'');});
   dest('g-tot','gorjeta_total','valor');dest('g-totn','gorjeta_total','detalhe');dest('g-dia','gorjeta_dia','valor');dest('g-dian','gorjeta_dia','detalhe');
   kpi('m-rec','meta_mes','recebido',brl);kpi('m-meta','meta_mes','meta',v=>v==null?'meta não definida':brl(v));kpi('m-falta','meta_mes','falta',v=>v==null?'—':brl(v));kpi('m-pd','meta_mes','por_dia',brl);kpi('m-dr','meta_mes','dias_restantes',v=>num(v));kpi('m-proj','meta_mes','projecao',brl);
   dash.draw('m-bar',(el)=>{const d=dash.data('meta_mes');const p=d.status==='ok'&&d.data&&d.data[0]&&d.data[0].pct;let s=el.querySelector('span');if(!s){s=document.createElement('span');el.replaceChildren(s);}s.style.width=Math.min(100,(p||0)*100)+'%';const r=d.status==='ok'&&d.data&&d.data[0];const ritmo=r&&r.meta?r.projecao/r.meta:null;s.style.background=ritmo==null?'':ritmo>=1?'#34d399':ritmo>=.85?'#fbbf24':'#f87171';s.style.boxShadow=ritmo==null?'':'0 0 14px '+(ritmo>=1?'#34d399':ritmo>=.85?'#fbbf24':'#f87171');});
@@ -1099,7 +1115,7 @@
   dash.draw('s-oc',(el)=>{const d=dash.data('online');const v=d.status==='ok'&&d.data&&d.data[0]&&d.data[0].pct_corrida;if(v==null||v===false){el.className='sinal';el.textContent='';return;}const c=v>=.6?'verde':v>=.45?'amarelo':'vermelho';pill(el,c,c==='verde'?'Carro bem ocupado':c==='amarelo'?'Ocupação média':'Muito tempo sem passageiro');});
   dash.draw('sem-regua',(el)=>{const f=faixa();el.replaceChildren();if(!f)return;const b=(t,c)=>{const x=document.createElement('b');x.className=c;x.textContent=t;return x;};
     if(!f.ckp){el.append('Sem custo por km calculado ainda, então as corridas ficam sem cor.');return;}
-    el.append('Cada km com passageiro custa R$ '+num(f.ckp,2)+' (R$ '+num(f.ckm,2)+' por km rodado ÷ '+pct(f.aprov)+' rodados com passageiro). ',b('Excelente: lucro de '+f.exc+'% ou mais','e'),', ',b('boa: '+f.boa+'% a '+(f.exc-1)+'%','g'),', ',b('média: '+f.media+'% a '+(f.boa-1)+'%','y'),', ',b('ruim: abaixo de '+f.media+'%','r'),'.');});
+    el.append('Cada km com passageiro custa '+brl(f.ckp)+' ('+brl(f.ckm)+' por km rodado ÷ '+pct(f.aprov)+' rodados com passageiro). ',b('Excelente: lucro de '+f.exc+'% ou mais','e'),', ',b('boa: '+f.boa+'% a '+(f.exc-1)+'%','g'),', ',b('média: '+f.media+'% a '+(f.boa-1)+'%','y'),', ',b('ruim: abaixo de '+f.media+'%','r'),'.');});
   kpi('sm-e','semaforo_resumo','pct_excelente',pct);kpi('sm-en','semaforo_resumo','excelente',v=>num(v));kpi('sm-er','semaforo_resumo','rec_excelente',brl);kpi('sm-v','semaforo_resumo','pct_verde',pct);kpi('sm-a','semaforo_resumo','pct_amarelo',pct);kpi('sm-r','semaforo_resumo','pct_vermelho',pct);
   kpi('sm-vn','semaforo_resumo','verde',v=>num(v));kpi('sm-an','semaforo_resumo','amarelo',v=>num(v));kpi('sm-rn','semaforo_resumo','vermelho',v=>num(v));
   kpi('sm-vr','semaforo_resumo','rec_verde',brl);kpi('sm-ar','semaforo_resumo','rec_amarelo',brl);kpi('sm-rr','semaforo_resumo','rec_vermelho',brl);
@@ -1242,10 +1258,10 @@
   const vazio=(el,msg,cls)=>{el.replaceChildren();const p=document.createElement('p');p.className=cls||'note';p.textContent=msg;el.append(p);};
   const k=(name,src,field,fmt)=>dash.draw(name,(el)=>{const d=dash.data(src);if(d.status==='loading'){el.textContent='';return;}el.classList.remove('dash-skeleton');const r=d.status==='ok'&&d.data&&d.data[0];el.textContent=r&&r[field]!=null?fmt(r[field]):'—';});
   k('cs-rec','custos_resumo','receita',brl);k('cs-corr','custos_resumo','corridas',v=>num(v));k('cs-custo','custos_resumo','custos',brl);k('cs-cpr','custos_resumo','pct_receita',pct);k('cs-saldo','custos_resumo','saldo',brl);
-  k('cs-ckm','custos_resumo','custo_km',v=>'R$ '+num(v,2));k('cs-km','custos_resumo','km',v=>num(v));
-  k('ab-tot','abast_resumo','total',brl);k('ab-n','abast_resumo','n',v=>num(v));k('ab-dia','abast_resumo','por_dia',brl);k('ab-dias','abast_resumo','dias',v=>num(v));k('ab-km','abast_resumo','por_km',v=>'R$ '+num(v,2));k('ab-dist','abast_resumo','km',v=>num(v));
+  k('cs-ckm','custos_resumo','custo_km',v=>brl(v));k('cs-km','custos_resumo','km',v=>num(v));
+  k('ab-tot','abast_resumo','total',brl);k('ab-n','abast_resumo','n',v=>num(v));k('ab-dia','abast_resumo','por_dia',brl);k('ab-dias','abast_resumo','dias',v=>num(v));k('ab-km','abast_resumo','por_km',v=>brl(v));k('ab-dist','abast_resumo','km',v=>num(v));
   k('ab-proj','abast_resumo','projecao_mes',brl);k('ab-lit','abast_resumo','litros',v=>num(v,1)+' L');k('ab-litm','abast_resumo','litros_medio',v=>num(v,1)+' L');
-  k('ab-pm','abast_resumo','preco_medio',v=>'R$ '+num(v,2));k('ab-pmin','abast_resumo','preco_min',v=>'R$ '+num(v,2));k('ab-pmax','abast_resumo','preco_max',v=>'R$ '+num(v,2));
+  k('ab-pm','abast_resumo','preco_medio',v=>brl(v));k('ab-pmin','abast_resumo','preco_min',v=>brl(v));k('ab-pmax','abast_resumo','preco_max',v=>brl(v));
   k('ab-kml','abast_resumo','km_l',v=>num(v,2)+' km/L');k('ab-kmin','abast_resumo','km_l_min',v=>num(v,2));k('ab-kmax','abast_resumo','km_l_max',v=>num(v,2));k('ab-rkm','abast_resumo','km_entre',v=>num(v)+' km');k('ab-rdia','abast_resumo','dias_entre',v=>num(v,1));
   dash.draw('cr-frase',(el)=>{const d=dash.data('custos_resumo');if(d.status==='loading')return;el.classList.remove('dash-skeleton');const r=d.status==='ok'&&d.data[0];
     if(!r||!r.custos){el.textContent='Nenhum custo do carro dentro desses filtros. Os abastecimentos do Drivvo começam em 15/05/2026.';return;}
@@ -1258,7 +1274,7 @@
   function pilhas(el,d,label,o={}){const corP=o.cor||cor,fmtP=o.fmt||brl;if(d.status==='loading')return;el.replaceChildren();if(d.status!=='ok'){vazio(el,'Este gráfico não carregou.','fail');return;}const rows=d.data||[];if(!rows.length){vazio(el,o.vazio||'Sem abastecimentos para mostrar.');return;}
     const keys=[...new Set(rows.flatMap(r=>Object.keys(r).filter(x=>x!=='mes'&&x!=='total')))];const W=el.clientWidth||600,H=240,m={t:22,r:8,b:28,l:8};
     const y=d3.scaleLinear().domain([0,d3.max(rows,r=>r.total)]).nice().range([H-m.b,m.t]);const svg=d3.select(el).append('svg').attr('viewBox',`0 0 ${W} ${H}`).attr('height',H).attr('role','img').attr('aria-label',label);
-    const ticks=y.ticks(4);const tg=svg.append('g');const tl=tg.selectAll('text').data(ticks).join('text').attr('x',0).attr('y',t=>y(t)+4).text(t=>num(t));let lw=0;tl.each(function(){lw=Math.max(lw,this.getComputedTextLength())});m.l=lw+8;
+    const ticks=y.ticks(4);const tg=svg.append('g');const tl=tg.selectAll('text').data(ticks).join('text').attr('x',0).attr('y',t=>y(t)+4).text(t=>fmtP===brl&&window.dryverOlho.fechado()?'••':num(t));let lw=0;tl.each(function(){lw=Math.max(lw,this.getComputedTextLength())});m.l=lw+8;
     tg.selectAll('line').data(ticks).join('line').attr('x1',m.l).attr('x2',W-m.r).attr('y1',t=>y(t)).attr('y2',t=>y(t)).style('stroke','var(--cds-chart-grid)');
     const mf=s=>{const [a,mm]=s.split('-');return ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'][+mm-1]+'/'+a.slice(2)};
     const x=d3.scaleBand().domain(rows.map(r=>r.mes)).range([m.l,W-m.r]).padding(.2);const tip=d3.select(el).append('div').attr('class','tip').style('display','none');
@@ -1281,14 +1297,14 @@
   dash.draw('lg-comb',(el)=>{const d=dash.data('abast_mes');el.replaceChildren();if(d.status!=='ok')return;[...new Set((d.data||[]).flatMap(r=>Object.keys(r).filter(x=>x!=='mes'&&x!=='total')))].forEach(kk=>{const s=document.createElement('span');const i=document.createElement('i');i.style.background=cor(kk);s.append(i,kk);el.append(s);});});
   dash.draw('g-ab-mes',(el)=>pilhas(el,dash.data('abast_mes'),'Gasto com combustível por mês'));
   dash.draw('g-ab-kml',(el)=>linhas(el,dash.data('abast_f'),'km_l',v=>num(v,1),'Consumo em km por litro','combustivel'));
-  dash.draw('g-ab-preco',(el)=>linhas(el,dash.data('abast_f'),'preco_litro',v=>'R$ '+num(v,2),'Preço por litro','combustivel'));
+  dash.draw('g-ab-preco',(el)=>linhas(el,dash.data('abast_f'),'preco_litro',v=>brl(v),'Preço por litro','combustivel'));
   dash.draw('g-ab-odo',(el)=>linhas(el,dash.data('abast_f'),'odometro',v=>num(v),'Hodômetro em cada abastecimento',null));
   const tab=(name,src,cols,del)=>dash.draw(name,(tb)=>{const d=dash.data(src);tb.replaceChildren();if(d.status==='loading')return;const n=cols.length+(del?1:0);
     if(d.status!=='ok'){const td=tb.insertRow().insertCell();td.colSpan=n;td.className='fail';td.textContent='Esta tabela não carregou.';return;}
     if(!(d.data||[]).length){const td=tb.insertRow().insertCell();td.colSpan=n;td.className='note';td.textContent='Nada por aqui ainda.';return;}
     d.data.forEach(r=>{const tr=tb.insertRow();cols.forEach(([kk,f,cls])=>{const td=tr.insertCell();if(cls)td.className=cls;if(kk==='tags'){td.append(window.pmTagBt(r.col,r));return;}td.textContent=f?f(r[kk],r):(r[kk]??'—');});
       if(del){const td=tr.insertCell();const info=del(r);if(info){const b=document.createElement('button');b.type='button';b.className='mini';b.textContent='Apagar';b.dataset.col=info[0];b.dataset.key=info[1];b.dataset.val=info[2];td.append(b);}}});});
-  const rs=v=>v==null?'—':'R$ '+num(v,2);
+  const rs=v=>v==null?'—':brl(v);
   tab('t-comb','por_combustivel',[['combustivel'],['n',v=>num(v),'num'],['litros',v=>num(v,1),'num'],['total',brl,'num'],['preco_medio',rs,'num'],['km_l',v=>num(v,2),'num'],['custo_km',rs,'num']]);
   tab('t-postos','postos',[['posto'],['abastecimentos',v=>num(v),'num'],['litros',v=>num(v,1),'num'],['preco_medio',rs,'num'],['vs_media',v=>v==null?'—':(v>0?'+':'')+pct(v),'num'],['total',brl,'num']]);
   // Km do carro: corridas, deslocamento de trabalho e fora do trabalho (conta em km-uso.js)
@@ -1309,12 +1325,12 @@
   tab('t-kmuso','km_uso_mes',[['mes',mesK],['total',v=>num(v),'num'],['corrida',v=>num(v),'num'],['desloc',v=>num(v),'num'],['fora',v=>num(v),'num'],['pct_fora',pct,'num']]);
   dash.draw('postos-frase',(el)=>{const d=dash.data('postos');if(d.status!=='ok'||!d.data.length){el.textContent='';return;}const ps=d.data.filter(p=>p.abastecimentos>=3&&p.preco_medio>0);if(!ps.length){el.textContent='';return;}
     const b=ps.reduce((a,p)=>p.preco_medio<a.preco_medio?p:a);const L=d.data.reduce((t,p)=>t+p.litros,0),T=d.data.reduce((t,p)=>t+p.total,0);const eco=T-L*b.preco_medio;
-    el.textContent=`Entre os postos com 3 ou mais abastecimentos, o mais barato foi ${b.posto} (R$ ${num(b.preco_medio,2)} por litro). Com esse preço em todos os ${num(L,0)} litros, você teria gastado ${brl(eco)} a menos.`;});
+    el.textContent=`Entre os postos com 3 ou mais abastecimentos, o mais barato foi ${b.posto} (${brl(b.preco_medio)} por litro). Com esse preço em todos os ${num(L,0)} litros, você teria gastado ${brl(eco)} a menos.`;});
   tab('t-cmes','custos_mes',[['mes',v=>{const [a,m]=v.split('-');return m+'/'+a}],['receita',brl,'num'],['combustivel',brl,'num'],['despesas',brl,'num'],['servicos',brl,'num'],['pedagios',brl,'num'],['saldo',brl,'num']]);
   dash.draw('t-rpostos',(tb)=>{const d=dash.data('ranking_postos');tb.replaceChildren();if(d.status==='loading')return;const rs=d.status==='ok'?d.data:[];
     if(!rs.length){const tr=tb.insertRow();const td=tr.insertCell();td.colSpan=8;td.className='note';td.textContent='Sem abastecimentos com posto para este carro.';return;}
     const nm={excelente:'Excelente',verde:'Boa',amarelo:'Média',vermelho:'Ruim'};
-    rs.forEach(r=>{const tr=tb.insertRow();[[r.rank+'º'],[r.combustivel],[r.posto],[num(r.n),'num'],[num(r.km_l,2),'num'],[(r.vs_media>=0?'+':'')+pct(r.vs_media),'num'],['R$ '+num(r.custo_km,2),'num']].forEach(([v,c])=>{const td=tr.insertCell();if(c)td.className=c;td.textContent=v;});
+    rs.forEach(r=>{const tr=tb.insertRow();[[r.rank+'º'],[r.combustivel],[r.posto],[num(r.n),'num'],[num(r.km_l,2),'num'],[(r.vs_media>=0?'+':'')+pct(r.vs_media),'num'],[brl(r.custo_km),'num']].forEach(([v,c])=>{const td=tr.insertCell();if(c)td.className=c;td.textContent=v;});
       const td=tr.insertCell();if(r.cor){td.className='c-'+r.cor;const s=document.createElement('span');s.className='dot';td.append(s,nm[r.cor]);}else{td.className='note';td.textContent=r.motivo;}});});
   dash.draw('rp-frase',(el)=>{const d=dash.data('ranking_postos');const rs=d.status==='ok'?d.data:[];const b=new Map();rs.forEach(r=>{if(r.n>=2&&!b.has(r.combustivel))b.set(r.combustivel,r);});
     el.textContent=b.size?[...b.values()].map(r=>`${r.combustivel==='Gasolina'?'Na':'No'} ${r.combustivel.toLowerCase()}, o melhor é ${r.posto}: ${num(r.km_l,2)} km/L (${r.vs_media>=0?'+':''}${pct(r.vs_media)} sobre a média de ${num(r.media,2)} km/L).`).join(' '):'Ainda não há posto com dois abastecimentos para comparar.';});
@@ -1469,10 +1485,10 @@ const a=ab.filter(r=>r.veiculo===car&&r.odometro>0).sort((x,y)=>x.odometro-y.odo
       atual_km_pass:tkm?r2(trec/tkm):null,lucro_atual:tkm&&aprov?1-(tot/aprov)/(trec/tkm):null,custo_km_pass:aprov?r2(tot/aprov):null,atual_h_corrida:th?r2(trec/th):null,atual_h_online:oh?r2(recOn/oh):null}];}
   dash.calc('custo_semaforo',{title:'Custo por km para o semáforo',description:'O mesmo cálculo do card Custo do km, sempre para o Versa (carro atual), usado para o lucro de cada corrida no semáforo.',inputs:['abast_todos','drivvo_despesas','frota','gastos','corridas','tempo_online','pedagios'],fn:(ab,dv,fr,gs,cs,to,pd)=>custoDe('Versa',ab,dv,fr,gs,cs,to,pd)});
   const k=(name,field,fmt)=>dash.draw(name,(el)=>{const d=dash.data('custo_meta');if(d.status==='loading'){el.textContent='';return;}el.classList.remove('dash-skeleton');const r=d.status==='ok'&&d.data[0];el.textContent=r&&r[field]!=null?fmt(r[field]):'—';});
-  const rs=v=>'R$ '+num(v,2);
+  const rs=v=>brl(v);
   k('cm-lucro','lucro_atual',pct);
   dash.draw('cm-slucro',(el)=>{const d=dash.data('custo_meta');const r=d.status==='ok'&&d.data[0];if(!r||r.lucro_atual==null){el.className='sinal';el.textContent='';return;}const q=r.lucro_atual/r.margem;const c=q>=1?'verde':q>=.8?'amarelo':'vermelho';el.className='sinal s-'+c;el.textContent=q>=1?'Na meta':`Meta: ${pct(r.margem)}`;});
-  dash.draw('cm-lucro-n',(el)=>{const d=dash.data('custo_meta');const r=d.status==='ok'&&d.data[0];el.textContent=r&&r.lucro_atual!=null?`Você recebe ${'R$ '+num(r.atual_km_pass,2)} por km com passageiro e cada km com passageiro custa ${'R$ '+num(r.custo_km_pass,2)} (custo do km rodado ÷ ${pct(r.aproveitamento)} rodados com passageiro).`:'';});
+  dash.draw('cm-lucro-n',(el)=>{const d=dash.data('custo_meta');const r=d.status==='ok'&&d.data[0];el.textContent=r&&r.lucro_atual!=null?`Você recebe ${brl(r.atual_km_pass)} por km com passageiro e cada km com passageiro custa ${brl(r.custo_km_pass)} (custo do km rodado ÷ ${pct(r.aproveitamento)} rodados com passageiro).`:'';});
   k('cm-total','custo_km',rs);k('cm-ano','custo_ano',brl);k('cm-kmano','km_ano',v=>num(v));k('cm-marg','margem',pct);
   k('cm-mkp','meta_km_pass',rs);k('cm-akp','atual_km_pass',rs);k('cm-mhc','meta_h_corrida',brl);k('cm-ahc','atual_h_corrida',brl);k('cm-mkr','meta_km_rodado',rs);k('cm-mho','meta_h_online',brl);k('cm-aho','atual_h_online',brl);
   dash.draw('cm-periodo',(el)=>{const d=dash.data('custo_meta');const r=d.status==='ok'&&d.data[0];el.textContent=r&&r.inicio?`Período: ${r.inicio.split('-').reverse().join('/')} a ${r.fim.split('-').reverse().join('/')}, ${num(r.km)} km no hodômetro.`:r&&r.sem_dados?`O carro ${r.carro} ainda não tem dois abastecimentos com hodômetro.`:'';});

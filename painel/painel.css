@@ -19,9 +19,38 @@ body { -webkit-text-size-adjust: 100%; }
   background: linear-gradient(90deg, rgba(255,255,255,.06), rgba(255,255,255,.14), rgba(255,255,255,.06)); background-size: 200% 100%;
   animation: dash-brilho 1.2s linear infinite; }
 @keyframes dash-brilho { to { background-position: -200% 0; } }
-.volta-site { position: absolute; top: 12px; right: 14px; z-index: 5; color: #cfd6ff; text-decoration: none; font-size: 14px; font-weight: 600;
-  padding: 6px 12px; border-radius: 999px; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.15); }
-.volta-site:hover { background: rgba(255,255,255,.12); }
+.topo-site { position: absolute; top: calc(12px + env(safe-area-inset-top, 0px)); right: 14px; z-index: 5; display: flex; align-items: center; gap: 8px; }
+.topo-site > * { display: flex; align-items: center; min-height: 36px; color: #cfd6ff; text-decoration: none; font-size: 14px; font-weight: 600; cursor: pointer;
+  border-radius: 999px; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.15); }
+.topo-site > *:hover { background: rgba(255,255,255,.12); }
+.volta-site { padding: 0 12px; }
+#olho-bt { width: 40px; justify-content: center; padding: 0; } #olho-bt svg { width: 20px; height: 20px; }
+/* Olho fechado: a meta e os gastos do ano ficam sempre na tela, então viram pontinhos até a pessoa tocar no campo. */
+.valores-ocultos :is(#meta-valor, #gastos-form input):not(:focus) { -webkit-text-security: disc; }
 /* iPhone com o site instalado na tela inicial: o topo fica sob a barra de status. */
 #dash-root .pm { padding-top: calc(clamp(16px, 3vw, 40px) + env(safe-area-inset-top, 0px)); }
-.volta-site { top: calc(12px + env(safe-area-inset-top, 0px)); }
+/* Computador: o mesmo menu na lateral do site. */
+.lateral-site { display: none; }
+@media (min-width: 960px) {
+  #dash-root { display: grid; grid-template-columns: 248px minmax(0, 1fr); position: relative; }
+  .lateral-site { position: sticky; top: 0; height: 100dvh; display: flex; flex-direction: column; gap: 20px; padding: 24px 14px; overflow-y: auto; border-right: 1px solid rgba(255,255,255,.13); background: rgba(255,255,255,.045); }
+  .marca-site { display: flex; align-items: center; gap: 10px; padding: 0 6px; }
+  .marca-site img { width: 44px; height: auto; } .marca-site img + img { width: auto; height: 30px; }
+  .novo-site { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; border-radius: 12px; border: 1px solid #7a22e5; background: linear-gradient(135deg, #7a22e5, #5a3df0 60%, #1f8fff); font-weight: 600; cursor: pointer; }
+  .novo-site svg { width: 18px; height: 18px; }
+  #dash-root .pm .fab { display: none; }
+  .lateral-site nav { display: flex; flex-direction: column; gap: 4px; }
+  .lateral-site a { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 12px; color: #a3abd0; text-decoration: none; }
+  .lateral-site a svg { width: 20px; height: 20px; }
+  .lateral-site a:hover { color: #eef1ff; }
+  .lateral-site a.ativa { color: #eef1ff; font-weight: 600; background: rgba(122,34,229,.2); box-shadow: inset 3px 0 0 #7a22e5; }
+  .volta-site { display: none; }
+  .topo-site { top: 24px; right: 32px; }
+  #olho-bt { width: 42px; min-height: 42px; border-radius: 12px; }
+  #dash-root .pm { min-width: 0; padding: 24px 32px 48px; }
+  #dash-root .pm .marca-dryver { display: none; }
+  #dash-root .pm .hero2 { padding-right: 60px; }
+}
+@media (min-width: 960px) and (max-width: 1179px) { #dash-root { grid-template-columns: 216px minmax(0, 1fr); } #dash-root .pm { padding-inline: 24px; } }
+#dash-root .pm .titulo-pc { display: none; }
+@media (min-width: 960px) { #dash-root .pm .titulo-pc { display: block; font-size: 1.6rem; background: none; color: #eef1ff; } }

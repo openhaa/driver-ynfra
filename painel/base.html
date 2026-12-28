@@ -16,11 +16,24 @@
   <script src="../vendor/d3.min.js"></script>
   <script src="km-uso.js"></script>
   <script src="../js/tags.js"></script>
+  <script src="../js/olho.js"></script>
   <script src="dash.js"></script>
 </head>
 <body>
 <div id="dash-root">
-<a class="volta-site" href="../" aria-label="Voltar ao site">‹ Início</a>
+<!-- Menu da lateral: só no computador (painel.css). Igual ao de js/app.js. -->
+<div class="lateral-site">
+  <div class="marca-site"><img src="../assets/marca.png" alt=""><img src="../assets/wordmark.png" alt="dryver"></div>
+  <button type="button" class="novo-site" onclick="document.querySelector('.pm .fab').click()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Novo lançamento</button>
+  <nav aria-label="Telas">
+    <a href="../#inicio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg><span>Início</span></a>
+    <a href="../#historico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg><span>Histórico</span></a>
+    <a href="../#carro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 17h14M3 13l2-6h14l2 6v4h-2"/><path d="M5 17H3v-4"/><circle cx="7.5" cy="17" r="1.5"/><circle cx="16.5" cy="17" r="1.5"/></svg><span>Carro</span></a>
+    <a href="./" class="ativa" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Painel</span></a>
+    <a href="../#ajustes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg><span>Ajustes</span></a>
+  </nav>
+</div>
+<div class="topo-site"><button type="button" id="olho-bt"></button><a class="volta-site" href="../" aria-label="Voltar ao site">‹ Início</a></div>
 <!--CONTEUDO-->
 </div>
 </body>

@@ -376,3 +376,58 @@ div.campo > span { display: block; font-size: .8rem; color: var(--texto-2); marg
 .comprovantes .nome { flex: 1; min-width: 0; justify-content: flex-start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: 1; }
 .comp-img { display: block; max-width: 100%; max-height: 65dvh; margin: 0 auto; border-radius: 12px; }
 .lista.compacta .t { white-space: normal; overflow: visible; }
+
+/* ---------- casca: celular x computador ---------- */
+.so-pc, .lateral .marca { display: none; }
+.topo .marca { flex: none; }
+.topo .usuario { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.topo-dir { gap: 8px; }
+.hist-tot { margin-bottom: 12px; }
+.hist-tot .valor { font-size: 1rem; }
+@media (max-width: 480px) { .topo .usuario:not(:has(.selo)) { display: none; } }
+@media (min-width: 960px) {
+  .so-pc { display: flex; }
+  .casca { display: grid; grid-template-columns: 248px minmax(0, 1fr); min-height: 100dvh; }
+  .lateral { position: sticky; top: 0; height: 100dvh; display: flex; flex-direction: column; gap: 20px; padding: 24px 14px; overflow-y: auto; border-right: 1px solid var(--borda); background: var(--cartao); }
+  .lateral .marca { display: flex; align-items: center; gap: 10px; padding: 0 6px; }
+  .lateral > .btn { white-space: nowrap; padding-inline: 10px; }
+  .lateral .marca > img { width: 44px; height: auto; }
+  .lateral .wordmark small { font-size: .5rem; letter-spacing: .1em; white-space: nowrap; }
+  .abas { position: static; transform: none; width: auto; display: flex; flex-direction: column; gap: 4px; padding: 0; border: 0; border-radius: 0; background: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .abas a { flex-direction: row; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 12px; font-size: .95rem; color: var(--texto-2); }
+  .abas a svg { width: 20px; height: 20px; }
+  .abas a.ativa { color: var(--texto); font-weight: 600; background: var(--destaque); box-shadow: inset 3px 0 0 var(--azul); }
+  .fab { display: none; }
+  #aviso { bottom: 24px; }
+
+  .principal { width: 100%; max-width: 1240px; padding: 24px 32px 48px; }
+  .topo { min-height: 46px; margin-bottom: 20px; }
+  .principal .topo .marca { display: none; }
+  .titulo-tela { font-size: 1.6rem; }
+  .topo .usuario { font-size: .85rem; }
+  .cartao { padding: 20px; margin-bottom: 20px; }
+
+  .tela-inicio .conteudo { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); grid-template-areas: "mes mes" "a ult"; gap: 0 20px; align-items: start; }
+  .ini-a { grid-area: a; min-width: 0; } .ini-mes { grid-area: mes; } .ini-ult { grid-area: ult; min-width: 0; }
+  .ini-a .atalhos { gap: 12px; margin-bottom: 20px; grid-template-columns: 1fr 1fr; }
+  .ini-mes .metrica, .hist-tot .metrica { padding: 16px; }
+  .ini-mes .metrica .valor, .hist-tot .valor { font-size: 1.5rem; }
+
+  .tela-historico .filtros select, .tela-historico .filtros #f-tag { flex: 0 1 240px; }
+  .hist-lista .lista li { grid-template-columns: auto minmax(0, 1fr) minmax(210px, auto); }
+  .hist-tot { margin-bottom: 20px; gap: 16px; }
+  .hist-lista .lista .det { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: 2px 20px; align-items: center; }
+  .hist-lista .lista .det .o { font-size: .88rem; }
+  .hist-lista .tags-item { grid-column: 1 / -1; }
+
+  .tela-carro .conteudo, .tela-ajustes .conteudo { columns: 2; column-gap: 20px; }
+  .tela-carro .conteudo > *, .tela-ajustes .conteudo > * { break-inside: avoid; }
+  .tela-carro .conteudo > .filtros { column-span: all; } .tela-carro .conteudo > .filtros select { flex: 0 1 280px; }
+  dialog { padding: 24px; }
+  dialog .acoes { bottom: -24px; }
+}
+@media (min-width: 960px) and (max-width: 1179px) {
+  .casca { grid-template-columns: 216px minmax(0, 1fr); }
+  .principal { padding-inline: 24px; }
+  .lateral .wordmark small { display: none; }
+}
