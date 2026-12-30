@@ -89,7 +89,7 @@ export function criaCarro(x) {
   // Escolhe os serviços a acompanhar; os que já estão no plano não aparecem.
   function formPlano(v) {
     const ja = new Set(deCarro(E.itensManut, v).map((i) => i.k)), faltam = M.SERVICOS.filter((s) => !ja.has(s.k)), prim = !ja.size, fab = M.temFabrica(veiculoNome(v));
-    abrir(`<form class="pilha" novalidate><h2>${prim ? 'Montar o plano' : 'Novo item'}</h2>
+    abrir(`<form class="pilha" novalidate data-guia="plano"><h2>${prim ? 'Montar o plano' : 'Novo item'}</h2>
       <p class="mudo">Escolha o que acompanhar.${fab ? '' : ' Depois, toque em cada item para pôr o intervalo do manual do carro.'}</p>
       <div class="chips">${faltam.map((s) => `<label><input type="checkbox" name="i_${s.k}" ${prim ? 'checked' : ''}><span>${esc(s.nome)}</span></label>`).join('')}</div>
       ${campo('Outro serviço (opcional)', '<input name="outro" maxlength="40" placeholder="ex.: palheta do limpador">')}
@@ -106,7 +106,7 @@ export function criaCarro(x) {
   function verItem(s) {
     const i = s.item;
     if (s.estado === 'sem_intervalo') return formItem(s);
-    abrir(`<h2>${esc(i.nome)}</h2><p>${selo(s.estado)} ${esc(M.textoSituacao(s))}</p>
+    abrir(`<h2 data-guia="item-ver">${esc(i.nome)}</h2><p>${selo(s.estado)} ${esc(M.textoSituacao(s))}</p>
       <ul class="calc-contas">${[['Intervalo', [i.km ? km(i.km) : '', i.meses ? i.meses + (+i.meses === 1 ? ' mês' : ' meses') : ''].filter(Boolean).join(' ou ')], ['Origem', i.origem || 'não informada'],
       ['Última vez', s.ult ? [br(s.ult.data), s.ult.km ? km(s.ult.km) : ''].filter(Boolean).join(' · ') : 'sem registro'], ['Próxima', [s.limKm ? km(s.limKm) : '', br(s.limData)].filter(Boolean).join(' ou ')]].filter(([, t]) => t).map(([n, t]) => `<li><span>${n}</span><b>${esc(t)}</b></li>`).join('')}</ul>
       <div class="acoes"><button class="btn fantasma esq" id="x">Fechar</button><button class="btn" id="ed">Editar</button><button class="btn primario" id="ok">Feito</button></div>`, (d) => {
@@ -115,7 +115,7 @@ export function criaCarro(x) {
   }
   function formItem(s) {
     const i = s.item;
-    abrir(`<form class="pilha" novalidate><h2>${esc(i.nome)}</h2><p class="mudo">Vale o que chegar primeiro: km ou meses. Se o manual só traz um, deixe o outro vazio.</p>
+    abrir(`<form class="pilha" novalidate data-guia="item"><h2>${esc(i.nome)}</h2><p class="mudo">Vale o que chegar primeiro: km ou meses. Se o manual só traz um, deixe o outro vazio.</p>
       <div class="grade-2">${campo('A cada (km)', `<input name="km" inputmode="numeric" value="${i.km ?? ''}">`)}${campo('A cada (meses)', `<input name="meses" inputmode="numeric" value="${i.meses ?? ''}">`)}</div>
       ${campo('De onde veio esse intervalo', `<input name="origem" list="origens" maxlength="80" placeholder="ex.: manual, página 10-12" value="${esc(i.origem || '')}"><datalist id="origens"><option>Manual do carro, uso normal<option>Manual do carro, uso severo<option>Recomendação da oficina</datalist>`)}
       <div class="campo"><span class="fraco">Última vez que foi feito, se não estiver no histórico</span></div>
@@ -141,7 +141,7 @@ export function criaCarro(x) {
     const h = op.h, ex = h?.extra || {}, itens = deCarro(E.itensManut, v), marcados = new Set(op.itens || ex.itens || []);
     const r0 = dados(v).r, oficinas = [...new Set(E.despesas.filter((z) => M.TIPOS_SERVICO.includes(z.tipo)).map((z) => z.local).filter(Boolean))];
     let salvo = h ? { id: h.id } : null;  // se a segunda gravação falhar, tentar de novo altera a mesma despesa
-    abrir(`<form class="pilha" novalidate><h2>${h ? 'Serviço' : 'Serviço feito'}</h2>
+    abrir(`<form class="pilha" novalidate data-guia="feito"><h2>${h ? 'Serviço' : 'Serviço feito'}</h2>
       ${h ? '' : `<div class="fotos"><label class="btn pequeno largo">${I.camera} Preencher pela nota da oficina<input type="file" accept="image/*,application/pdf" id="nota" hidden></label><div class="dica" id="dica-nota"></div></div>`}
       ${itens.length ? `<div class="campo"><span>O que foi feito</span><div class="chips">${itens.map((i) => `<label><input type="checkbox" name="i_${esc(i.k)}" ${marcados.has(i.k) ? 'checked' : ''}><span>${esc(i.nome)}</span></label>`).join('')}</div></div>` : ''}
       <div class="grade-2">${campo('Data', `<input type="date" name="data" required value="${h?.data || R.hojeLocal()}">`)}${campo('Km do carro', `<input name="km" inputmode="numeric" placeholder="${r0.hoje ? 'cerca de ' + r0.hoje.toLocaleString('pt-BR') : ''}" value="${h?.km ?? ''}">`)}</div>
@@ -197,7 +197,7 @@ export function criaCarro(x) {
   }
   function enviaMecanico(d) {
     const texto = M.textoMecanico(veiculoNome(d.v), d.r.hoje, d.plano);
-    abrir(`<h2>Enviar ao mecânico</h2><textarea id="tx" rows="9" aria-label="Mensagem">${esc(texto)}</textarea>
+    abrir(`<h2 data-guia="mecanico">Enviar ao mecânico</h2><textarea id="tx" rows="9" aria-label="Mensagem">${esc(texto)}</textarea>
       <div class="acoes"><button class="btn fantasma" id="x">Fechar</button><a class="btn primario" id="w" target="_blank" rel="noopener">Abrir o WhatsApp</a></div>`, (z) => {
       const poe = () => { $('#w', z).href = linkWhats('', $('#tx', z).value); }; $('#tx', z).oninput = poe; poe(); $('#x', z).onclick = fechar;
     });
@@ -205,7 +205,7 @@ export function criaCarro(x) {
 
   // ---------- contas ----------
   function formConta(v, c = null) {
-    abrir(`<form class="pilha" novalidate><h2>${c ? 'Editar conta' : 'Nova conta'}</h2>${campo('Tipo', chips('tipo', M.TIPOS_CONTA, c?.tipo || 'IPVA'))}
+    abrir(`<form class="pilha" novalidate data-guia="conta"><h2>${c ? 'Editar conta' : 'Nova conta'}</h2>${campo('Tipo', chips('tipo', M.TIPOS_CONTA, c?.tipo || 'IPVA'))}
       ${campo('Descrição', `<input name="descricao" maxlength="80" placeholder="opcional" value="${esc(c?.descricao || '')}">`)}
       <div class="grade-2">${campo(c ? 'Valor' : 'Valor de cada parcela', `<input name="valor" inputmode="numeric" data-moeda required value="${c ? R.dec(c.valor, 2) : ''}">`)}${campo(c ? 'Vencimento' : '1º vencimento', `<input type="date" name="vencimento" required value="${c?.vencimento || ''}">`)}</div>
       ${c ? '' : campo('Parcelas', '<input name="n" inputmode="numeric" value="1">')}${acoes(!!c)}</form>`, (d) => {
@@ -229,7 +229,7 @@ export function criaCarro(x) {
   function verConta(c) {
     const paga = !!c.pago_em, s = M.situacaoConta(c, R.hojeLocal());
     let desp = null;
-    abrir(`<form class="pilha" novalidate><h2>${esc(nomeConta(c))}</h2><p>${selo(s.estado)} ${esc(s.texto)} · ${O.reais(c.valor)}</p>
+    abrir(`<form class="pilha" novalidate data-guia="${c.pago_em ? 'conta-paga' : 'conta-ver'}"><h2>${esc(nomeConta(c))}</h2><p>${selo(s.estado)} ${esc(s.texto)} · ${O.reais(c.valor)}</p>
       ${paga ? '' : `<div class="grade-2">${campo('Pago em', `<input type="date" name="data" value="${R.hojeLocal()}">`)}${campo('Valor pago', `<input name="valor" inputmode="numeric" data-moeda value="${R.dec(c.valor, 2)}">`)}</div>
       <div class="fraco">Ao marcar como paga, a despesa entra no Histórico.</div>`}
       <div class="acoes"><button type="button" class="btn fantasma esq" id="cancelar">Fechar</button>${paga ? '<button class="btn primario">Desfazer pagamento</button>' : '<button type="button" class="btn" id="ed">Editar</button><button class="btn primario">Marcar como paga</button>'}</div></form>`, (d) => {
@@ -253,7 +253,7 @@ export function criaCarro(x) {
   // ---------- ficha ----------
   function formFicha(v) {
     const f = E.fichas.find((z) => z.id === v) || {}; let foto = f.foto || null;
-    abrir(`<form class="pilha" novalidate><h2>Ficha do ${esc(veiculoNome(v))}</h2>
+    abrir(`<form class="pilha" novalidate data-guia="ficha"><h2>Ficha do ${esc(veiculoNome(v))}</h2>
       <div class="ficha"><img id="f-img" alt="Foto do carro" ${foto ? `src="${esc(foto)}"` : 'hidden'}><label class="btn pequeno">${I.camera} Foto<input type="file" accept="image/*" id="f-foto" hidden></label><button type="button" class="btn pequeno fantasma" id="f-tira" ${foto ? '' : 'hidden'}>Tirar</button></div>
       ${campo('Versão', `<input name="versao" maxlength="60" placeholder="ex.: SL 1.6" value="${esc(f.versao || '')}">`)}
       ${campo('Câmbio', `<select name="cambio"><option value="">—</option>${['Manual', 'Automático', 'CVT', 'Automatizado'].map((c) => `<option ${c === f.cambio ? 'selected' : ''}>${c}</option>`).join('')}</select>`)}
@@ -289,7 +289,7 @@ export function criaCarro(x) {
           ${fora.length ? `<h3 style="margin-top:12px">Só no bolso</h3><ul class="calc-contas">${fora.map(linha).join('')}</ul>` : ''}
           <p class="fraco">A projeção usa a média dos últimos ${Math.min(365, c.dias)} dias em combustível, manutenção, pedágio e lavagem, mais as contas a pagar. É uma estimativa.</p>`;
       };
-      abrir(`<h2>Custo do ${esc(veiculoNome(v))}</h2>${chips('periodo', op.map((o) => o[0]), ano)}<div id="cc" style="margin-top:14px">${mostra(0)}</div><div class="acoes"><button class="btn fantasma" id="x">Fechar</button></div>`, (d) => {
+      abrir(`<h2 data-guia="custo">Custo do ${esc(veiculoNome(v))}</h2>${chips('periodo', op.map((o) => o[0]), ano)}<div id="cc" style="margin-top:14px">${mostra(0)}</div><div class="acoes"><button class="btn fantasma" id="x">Fechar</button></div>`, (d) => {
         $('#x', d).onclick = fechar; d.querySelectorAll('[name=periodo]').forEach((q, i) => { q.onchange = () => { $('#cc', d).innerHTML = mostra(i); }; });
       });
     } catch (e) { console.error(e); aviso(e.message, true); }
