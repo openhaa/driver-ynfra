@@ -51,6 +51,18 @@ export async function trocarSenha(nova) {
   const { error } = await sb.auth.updateUser({ password: nova });
   if (error) throw traduz(error);
 }
+// O que já foi visto do tutorial (js/tutorial.js) fica na conta da pessoa: vale no celular e no computador.
+export async function lerTutorial() {
+  if (modoLocal) return null;
+  const { data, error } = await comPrazo(sb.auth.getUser(), 4000);
+  if (error) throw traduz(error);
+  return data.user?.user_metadata?.tutorial || null;
+}
+export async function salvarTutorial(tutorial) {
+  if (modoLocal) return;
+  const { error } = await comPrazo(sb.auth.updateUser({ data: { tutorial } }));
+  if (error) throw traduz(error);
+}
 export function aoMudarSessao(fn) { if (sb) sb.auth.onAuthStateChange((ev, s) => fn(ev, s)); }
 
 const hhmm = (t) => (t ? String(t).slice(0, 5) : null);

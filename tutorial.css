@@ -1,0 +1,49 @@
+/* Tutorial guiado (js/tutorial.js): site e painel. O painel não tem as variáveis do site, por isso as cores de reserva. */
+.tut-ajuda { position: absolute; z-index: 2; top: 14px; right: 14px; width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--borda, rgba(255, 255, 255, .18)); background: var(--fundo-2, #240a42); color: var(--ciano, #00e5ff); font: inherit; font-weight: 700; cursor: pointer; }
+dialog > .tut-ajuda ~ h2, dialog > .tut-ajuda + * > h2, dialog > .tut-ajuda + * > .calc-topo { padding-right: 46px; }
+#como-usar { font: inherit; font-weight: 700; font-size: 1.1rem; }
+#como-usar span { display: none; }
+
+/* painel: o "?" fica entre o título da folha e o × */
+#dash-root .sheet-h .tut-ajuda { position: static; margin-left: auto; }
+#tut-aviso { position: fixed; font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; left: 50%; bottom: calc(90px + env(safe-area-inset-bottom, 0px)); z-index: 90; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); box-sizing: border-box; padding: 12px 18px; border-radius: 12px; border: 1px solid #7a22e5; background: #150f28; color: #eef1ff; opacity: 0; pointer-events: none; transition: opacity .25s; }
+#tut-aviso.visivel { opacity: 1; }
+
+#tutorial { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0; border-radius: 0; box-shadow: none; background: none; overflow: hidden; touch-action: none; box-sizing: border-box; color: var(--texto, #eef1ff);
+  padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px); font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif; font-size: 16px; line-height: 1.45; }
+#tutorial * { box-sizing: border-box; }
+#tutorial [hidden] { display: none !important; }
+#tutorial::backdrop { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.tut-vidro, .tut-foco, .tut-dedo, .tut-exemplos > div { position: absolute; left: 0; top: 0; }
+.tut-vidro { -webkit-backdrop-filter: blur(2.5px); backdrop-filter: blur(2.5px); }
+.tut-foco { border-radius: 16px; box-shadow: 0 0 0 200vmax rgba(5, 4, 12, .74); cursor: pointer; }
+.tut-foco::after { content: ""; position: absolute; inset: 0; border-radius: inherit; border: 2px solid #00e5ff; animation: tut-pulsa 1.8s ease-out infinite; }
+.tut-foco.sem-alvo::after { display: none; }
+@keyframes tut-pulsa { 0% { box-shadow: 0 0 0 0 rgba(0, 229, 255, .6); } 70%, 100% { box-shadow: 0 0 0 14px rgba(0, 229, 255, 0); } }
+
+.tut-dedo { width: 0; height: 0; opacity: 0; pointer-events: none; transition: opacity .25s; }
+.tut-dedo.visivel { opacity: 1; }
+.tut-dedo svg { position: absolute; left: -11px; top: -2px; width: 40px; height: 40px; transform-origin: 11px 2px; filter: drop-shadow(0 4px 8px rgba(0, 0, 0, .5)); animation: tut-toca 1.8s ease-in-out infinite; }
+@keyframes tut-toca { 0%, 100% { transform: translate(5px, 9px); } 40%, 55% { transform: translate(0, 0) scale(.9); } }
+
+.tut-exemplos > div { display: block; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--violeta, #a66bff); background: var(--fundo-2, #240a42); color: var(--violeta, #c79bff); overflow: hidden; white-space: nowrap; pointer-events: none; }
+.tut-exemplos span::after { content: ""; display: inline-block; width: 2px; height: 1.1em; margin-left: 2px; vertical-align: -.15em; background: currentColor; animation: tut-cursor 1s steps(2) infinite; }
+@keyframes tut-cursor { 50% { opacity: 0; } }
+
+.tut-balao { position: absolute; width: min(360px, calc(100% - 24px)); max-height: calc(100% - 24px); overflow: auto; padding: 18px; border-radius: 18px; border: 1px solid #7a22e5; background: var(--dialogo, #150f28); box-shadow: 0 12px 40px rgba(0, 0, 0, .55); opacity: 0; transform: translateY(10px) scale(.97); touch-action: pan-y; }
+.tut-balao.visivel { opacity: 1; transform: none; transition: opacity .25s, transform .3s cubic-bezier(.2, .9, .3, 1.2); }
+.tut-balao h2 { margin: 0 0 6px; font-size: 1.15rem; font-weight: 650; line-height: 1.25; }
+.tut-balao p { margin: 0; font-size: 1.05rem; }
+.tut-balao .tut-nota { margin-top: 8px; font-size: .875rem; color: var(--violeta, #c79bff); }
+.tut-conta { display: flex; align-items: center; gap: 10px; margin-top: 14px; font-size: .8rem; color: var(--texto-2, #a3abd0); font-variant-numeric: tabular-nums; }
+.tut-barra { flex: 1; height: 4px; border-radius: 9px; background: rgba(140, 130, 190, .3); overflow: hidden; }
+.tut-barra i { display: block; height: 100%; border-radius: 9px; background: linear-gradient(90deg, #7a22e5, #00b8e6); }
+.tut-botoes { display: flex; gap: 8px; margin-top: 14px; }
+.tut-bt { min-height: 46px; padding: 10px 16px; border-radius: 12px; border: 1px solid var(--borda, rgba(255, 255, 255, .18)); background: var(--superficie-2, #240a42); color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+.tut-bt.principal { flex: 1; border-color: #7a22e5; background: linear-gradient(135deg, #7a22e5, #5a3df0 60%, #1f6fe0); color: #fff; }
+.tut-balao button:focus { outline: none; }
+.tut-balao button:focus-visible { outline: 2px solid var(--ciano, #00e5ff); outline-offset: 2px; }
+.tut-sair { display: flex; justify-content: space-between; gap: 8px; margin: 6px 0 -8px; }
+.tut-sair button { min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--texto-2, #a3abd0); font: inherit; font-size: .875rem; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+@media (min-width: 960px) { #como-usar { width: auto; padding: 0 14px; display: flex; align-items: center; gap: 8px; font-size: .95rem; } #como-usar span { display: inline; font-weight: 600; } }
+@media (prefers-reduced-motion: reduce) { .tut-foco::after, .tut-dedo svg, .tut-exemplos span::after { animation: none; } .tut-balao.visivel, .tut-dedo { transition: none; } }

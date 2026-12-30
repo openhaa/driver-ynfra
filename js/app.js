@@ -12,6 +12,8 @@ import { criaParadas, paraBanco, destinosDe, trajetoDe } from './paradas.js';
 import { criaCarro } from './carro.js';
 import { campoComprovantes } from './comprovantes.js';
 import * as A from './avisos.js';
+import { criaTutorial } from './tutorial.js';
+import { GUIAS, TELAS, JANELAS } from './tutorial-textos.js';
 import { FORMAS, textoOrcamento, telefoneBR, linkWhats, minPrevisto, compara, resumoReal, pct } from './orcamentos.js';
 
 const T = globalThis.dryverTags;
@@ -63,15 +65,31 @@ function aviso(msg, erro = false) {
 }
 // Foco no título ao abrir: assim o teclado do iPhone não sobe sozinho.
 const focoTitulo = (d) => { const h = d.querySelector('h2'); if (h) { h.tabIndex = -1; h.autofocus = true; } };
-function abrir(html, montar) { dlg.innerHTML = html; focoTitulo(dlg); if (!dlg.open) dlg.showModal(); montar?.(dlg); }
+function abrir(html, montar) { dlg.innerHTML = html; focoTitulo(dlg); if (!dlg.open) dlg.showModal(); montar?.(dlg); guiaDaJanela(dlg); }
 const fechar = () => dlg.open && dlg.close();
 // Segunda janela, por cima da primeira (ex.: cadastrar um posto sem perder o abastecimento).
 let dlg2 = null;
 function abrir2(html, montar) {
   if (!dlg2) { dlg2 = document.createElement('dialog'); dlg2.id = 'dialogo2'; document.body.append(dlg2); }
-  dlg2.innerHTML = html; focoTitulo(dlg2); if (!dlg2.open) dlg2.showModal(); montar?.(dlg2);
+  dlg2.innerHTML = html; focoTitulo(dlg2); if (!dlg2.open) dlg2.showModal(); montar?.(dlg2); guiaDaJanela(dlg2);
 }
 const fechar2 = () => dlg2?.open && dlg2.close();
+
+// ---------- tutorial guiado ----------
+// Os textos ficam em tutorial-textos.js. A janela que tem explicação leva data-guia="nome" (JANELAS) e ganha o "?".
+const tutorial = criaTutorial({ guias: GUIAS, ler: D.lerTutorial, salvar: D.salvarTutorial, aviso, pagina: () => app,
+  caixa: () => (dlg2?.open ? dlg2 : dlg.open ? dlg : null) });
+const guiasDe = (d) => JANELAS[d.querySelector('[data-guia]')?.dataset.guia] || [];
+function guiaDaJanela(d) {
+  tutorial.fim();
+  if (!guiasDe(d).length) return;
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'tut-ajuda'; b.textContent = '?'; b.setAttribute('aria-label', 'Como preencher');
+  b.onclick = () => tutorial.rever(guiasDe(d));
+  d.prepend(b); tutorial.confere(guiasDe(d));
+}
+/** A janela mudou (outra opção, rota pronta): mostra a explicação da parte que apareceu. */
+function confereGuia() { const d = dlg2?.open ? dlg2 : dlg.open ? dlg : null; if (d) tutorial.confere(guiasDe(d)); else if (E.usuario && $('.casca')) tutorial.confere(TELAS[E.aba]); }
+document.addEventListener('change', (e) => { if (e.target.matches?.('dialog input[type=radio], dialog input[type=checkbox], dialog select')) confereGuia(); });
 
 // ---------- tema claro / escuro ----------
 const TEMAS = [['escuro', 'Escuro'], ['claro', 'Claro (sol forte)'], ['auto', 'Automático (igual ao iPhone)']];
@@ -164,13 +182,14 @@ function casca(conteudo) {
     <div class="lateral">${marca('div')}<button class="btn primario so-pc" data-lancar>${I.mais} Novo lançamento</button>
       <nav class="abas" aria-label="Telas">${ABAS.slice(0, 3).map(link).join('')}<a href="${PAINEL_URL}">${I.painel}<span>Painel</span></a>${ABAS.slice(3).map(link).join('')}</nav></div>
     <main class="principal tela-${E.aba}">
-      <header class="topo">${marca('h1')}<h1 class="titulo-tela so-pc">${TITULOS[E.aba]}</h1><div class="topo-dir"><div class="usuario">${D.modoLocal ? '<span class="selo">modo local</span>' : esc(email)}</div><button class="tema-bt" id="olho-bt" aria-label="${O.rotulo()}" title="${O.rotulo()}">${O.icone()}</button><button class="tema-bt" id="tema-bt" aria-label="${temaClaro() ? 'Usar tema escuro' : 'Usar tema claro (sol forte)'}">${temaClaro() ? I.lua : I.sol}</button></div></header>
+      <header class="topo">${marca('h1')}<h1 class="titulo-tela so-pc">${TITULOS[E.aba]}</h1><div class="topo-dir"><div class="usuario">${D.modoLocal ? '<span class="selo">modo local</span>' : esc(email)}</div><button class="tema-bt" id="olho-bt" aria-label="${O.rotulo()}" title="${O.rotulo()}">${O.icone()}</button><button class="tema-bt" id="tema-bt" aria-label="${temaClaro() ? 'Usar tema escuro' : 'Usar tema claro (sol forte)'}">${temaClaro() ? I.lua : I.sol}</button><button class="tema-bt" id="como-usar" aria-label="Como usar esta tela">?<span>Como usar</span></button></div></header>
       <div class="conteudo">${conteudo}</div>
     </main>
     <button class="fab" id="fab" data-lancar aria-label="Novo lançamento">${I.mais}</button></div>`;
   app.querySelectorAll('[data-lancar]').forEach((b) => { b.onclick = escolherNovo; });
   $('#olho-bt').onclick = () => { O.muda(); $('#olho-bt')?.focus({ preventScroll: true }); };
   $('#tema-bt').onclick = () => { aplicaTema(temaClaro() ? 'escuro' : 'claro'); render(); };
+  $('#como-usar').onclick = () => tutorial.rever(TELAS[E.aba]);
 }
 window.addEventListener('olho', () => { if (E.usuario && $('.casca')) render(); });
 function render() {
@@ -179,6 +198,7 @@ function render() {
   clearInterval(tCron);
   ({ inicio: telaInicio, historico: telaHistorico, carro: carro.tela, ajustes: telaAjustes })[E.aba]();
   ligarItens(); ligarJornada(); ligarOrcamentos();
+  if (!$('dialog[open]')) confereGuia();
 }
 window.addEventListener('hashchange', render);
 
@@ -284,7 +304,7 @@ function formJornada(j = null, op = {}) {
   const kmSug = ultimoKm(vId);
   const agoraLocal = R.paraLocal(new Date().toISOString());
   const titulo = !j ? 'Iniciar jornada' : op.encerrar ? 'Encerrar jornada' : 'Jornada';
-  abrir(`<form class="pilha" novalidate><h2>${titulo}</h2>
+  abrir(`<form class="pilha" novalidate data-guia="${!j ? 'jornada-ini' : op.encerrar ? 'jornada-fim' : 'jornada-edita'}"><h2>${titulo}</h2>
     ${!j || !op.encerrar ? campo('Início', `<input type="datetime-local" name="inicio" value="${j ? R.paraLocal(j.inicio) : agoraLocal}">`) : ''}
     ${selVeiculo(vId)}
     ${!j || !op.encerrar ? campo('Km no painel ao começar', `<input name="km_inicio" inputmode="numeric" placeholder="${kmSug ? 'último: ' + kmSug.toLocaleString('pt-BR') : 'km do painel'}" value="${j?.km_inicio ?? ''}">`) : ''}
@@ -616,7 +636,7 @@ async function leituraDosPrints(arquivos, painel, diz, lido) {
 // Corridas em dinheiro: o app não sabe quanto o passageiro entregou.
 function confereDinheiro() {
   const l = E.aConfirmar;
-  abrir(`<form class="pilha" novalidate><h2>Quanto você recebeu?</h2><p class="fraco">O que passar do valor do app entra como gorjeta.</p>
+  abrir(`<form class="pilha" novalidate data-guia="dinheiro"><h2>Quanto você recebeu?</h2><p class="fraco">O que passar do valor do app entra como gorjeta.</p>
     ${l.map((c, i) => `<div><b>${esc(dataCurta(c.data))} às ${esc(c.inicio)}</b> · no app ${R.reais(c.dinheiro_app)}<div class="grade-2">
       ${campo('Recebido', `<input name="v${i}" data-moeda inputmode="numeric" value="${R.dec(c.pago_usuario, 2)}">`)}${campo('Como', `<select name="p${i}">${opcoes(['Dinheiro', 'Pix'], 'Dinheiro')}</select>`)}</div></div>`).join('')}
     <div class="acoes"><button type="button" class="btn fantasma" id="x">Depois</button><button class="btn primario">Salvar</button></div></form>`, (d) => {
@@ -682,11 +702,18 @@ function telaAjustes() {
       <p class="mudo">${D.modoLocal ? 'Modo local: os dados ficam só neste aparelho até o site ser ligado ao banco.' : 'Entrou como ' + esc(E.usuario?.email)}</p>
       ${D.modoLocal ? '' : '<div class="grade-2"><button class="btn" id="trocar-senha">Trocar senha</button><button class="btn perigo" id="sair">Sair</button></div>'}
     </section>
+    <section class="cartao pilha"><h2>Explicações das telas</h2>
+      <label class="chave"><span>Mostrar os balões no primeiro acesso de cada tela</span><input type="checkbox" id="tut-liga" ${tutorial.ligado() ? 'checked' : ''}></label>
+      <button class="btn largo" id="tut-tudo">Ver tudo de novo</button>
+      <p class="mudo">Para rever uma tela só, toque no <b>?</b> dela.</p>
+    </section>
     <section class="cartao"><h2>Instalar no iPhone</h2>
       <p class="mudo">No Safari, toque em Compartilhar e depois em <b>Adicionar à Tela de Início</b>. O dryver abre como um app, em tela cheia.</p>
     </section>`);
   cartaoAvisos();
   $('#novo-veiculo').onclick = () => formVeiculo();
+  $('#tut-liga').onchange = (e) => { tutorial.liga(e.target.checked); aviso(e.target.checked ? 'Explicações ligadas' : 'Explicações desligadas. O ? continua funcionando.'); };
+  $('#tut-tudo').onclick = () => { tutorial.recomeca(); $('#tut-liga').checked = true; aviso('Pronto. Cada tela vai se explicar de novo.'); confereGuia(); };
   app.querySelectorAll('[data-lugar]').forEach((li) => { li.onclick = () => formLugar(E.lugares.find((l) => l.id === li.dataset.lugar)); });
   app.querySelectorAll('[data-v]').forEach((li) => { li.onclick = () => formVeiculo(E.veiculos.find((v) => v.id === li.dataset.v)); });
   app.querySelectorAll('input[name=tema]').forEach((i) => i.addEventListener('change', () => { aplicaTema(TEMAS.find(([, n]) => n === i.value)[0]); render(); }));
@@ -911,7 +938,7 @@ function formAbast(x = null, op = {}) {
   let rend = R.rendimentos(E.abastecimentos, vId, hoje);
   if (!rend.etanol && !rend.gasolina) rend = R.rendimentos(E.abastecimentos, null, hoje);
   const mostraIndica = !rec && !x && motor !== 'Diesel' && motor !== 'Gasolina';
-  abrir(`<form class="pilha" novalidate><h2>${titulo}</h2>
+  abrir(`<form class="pilha" novalidate data-guia="${rec ? 'recarga' : 'abast'}"><h2>${titulo}</h2>
     ${podeTrocar ? `<div class="seg"><button type="button" data-modo="comb" class="${rec ? '' : 'ativo'}">${I.bomba} Combustível</button><button type="button" data-modo="recarga" class="${rec ? 'ativo' : ''}">${I.raio} Recarga</button></div>` : ''}
     ${mostraIndica ? `<div class="indica" id="indica">
       <div class="indica-topo"><span>Combustível indicado</span><b id="ind-res">—</b></div>
@@ -1150,7 +1177,7 @@ function formAbast(x = null, op = {}) {
 function formPosto(p = null, op = {}) {
   const abre = op.aninhado ? abrir2 : abrir, fecha = op.aninhado ? fechar2 : fechar;
   const editando = !!p?.id;
-  abre(`<form class="pilha" novalidate><h2>${editando ? 'Posto' : 'Novo posto'}</h2>
+  abre(`<form class="pilha" novalidate data-guia="posto"><h2>${editando ? 'Posto' : 'Novo posto'}</h2>
     ${campo('Nome (como você chama o posto)', `<input name="nome" required placeholder="ex.: Ale Pavão" value="${esc(p?.nome || '')}">`)}
     <label class="campo"><span>CNPJ (está na nota fiscal)</span><div class="com-botao"><input name="cnpj" inputmode="numeric" placeholder="só números" value="${esc(R.formataCnpj(p?.cnpj || ''))}"><button type="button" class="btn" id="buscar-cnpj">Buscar</button></div></label>
     <div class="dica" id="dica-cnpj"></div>
@@ -1235,7 +1262,7 @@ function formCorrida(x = {}) {
   const editando = !!x.id;
   const appNome = x.app || '99';
   const vId = x.veiculo_id || veiculoPadrao();
-  abrir(`<form class="pilha" novalidate><h2>${editando ? 'Editar corrida' : appNome === 'Particular' ? 'Corrida particular' : 'Corrida ' + esc(appNome)}</h2>
+  abrir(`<form class="pilha" novalidate data-guia="corrida"><h2>${editando ? 'Editar corrida' : appNome === 'Particular' ? 'Corrida particular' : 'Corrida ' + esc(appNome)}</h2>
     ${campo('App', chips('app', R.APPS, appNome))}
     <div id="bloco-traj" class="pilha">
       <div>${campo('Origem', `<input name="origem" list="lista-lugares" autocomplete="off" maxlength="120" placeholder="endereço, lugar ou coordenada" value="${esc(x.origem || '')}">`)}
@@ -1316,7 +1343,7 @@ function formCorrida(x = {}) {
         // Demora de cada horário nas suas corridas (a mesma conta do Tarifômetro).
         const fatores = await (async () => { _painel ||= await D.carregarPainel(); return C.fatoresTransito(C.juntaDados(C.lePainel(_painel), E).corridas); })().catch(() => null);
         if (vez !== vezRota) return;
-        rota = { pontos: ps, trechos: r.trechos, ida: r.ida, fatores }; recalcula(); dizRota(); mapa.mostra(rota);
+        rota = { pontos: ps, trechos: r.trechos, ida: r.ida, fatores }; recalcula(); dizRota(); mapa.mostra(rota); confereGuia();
       } catch (e) { if (vez === vezRota) dicaRota.textContent = e.message; }
     };
     const mudouLugar = (tipo, l) => {
@@ -1461,7 +1488,7 @@ function formCalculo(inicial = null) {
   const lugares = lugaresUsados();
   const daqui = new Date(Date.now() + 30 * 60000);
   const chave = (nome, t, sub, on) => `<label class="chave"><span>${t}<small class="fraco" style="display:block">${sub}</small></span><input type="checkbox" name="${nome}" ${on ? 'checked' : ''}></label>`;
-  abrir(`<form class="pilha calc" novalidate><div class="calc-topo"><img class="marca-calc" src="assets/tarifometro.svg" width="46" height="46" alt=""><div><h2>Tarifômetro</h2><small class="fraco">quanto cobrar na corrida particular</small></div></div>
+  abrir(`<form class="pilha calc" novalidate data-guia="tarifa"><div class="calc-topo"><img class="marca-calc" src="assets/tarifometro.svg" width="46" height="46" alt=""><div><h2>Tarifômetro</h2><small class="fraco">quanto cobrar na corrida particular</small></div></div>
     ${orc ? `<div class="faixa">Orçamento de <b>${esc(orc.cliente)}</b>: você passou <b>${R.reais(orc.preco)}</b>. Se mudar algo, toque em Guardar.</div>` : ''}
     ${campo('Origem (onde o passageiro embarca)', `<div class="com-botao"><input name="origem" list="calc-lugares" autocomplete="off" maxlength="150" placeholder="endereço, lugar ou coordenada"><button type="button" class="btn" id="calc-gps" aria-label="Usar onde estou como origem">${I.pino}</button></div>`)}
     <select id="achou-origem" aria-label="Endereço encontrado da origem" hidden></select>
@@ -1617,7 +1644,7 @@ function formCalculo(inicial = null) {
         const volta = await D.buscarRota(ps.at(-1), ps[0], fim.toISOString());  // do destino final direto para a origem
         if (vez !== buscando) return;
         rota = { pontos: ps, trechos, ida, volta }; if (mantem !== true) ['km', 'minutos', 'pedagio'].forEach((n) => delete f[n].dataset.mao);
-        aplicaRota(); mostra(); mapa.mostra(rota);
+        aplicaRota(); mostra(); mapa.mostra(rota); confereGuia();
       } catch (e) { if (vez === buscando) dica.textContent = e.message; }
       finally { if (vez === buscando) bt.disabled = false; }
     };
@@ -1746,7 +1773,7 @@ function ligarOrcamentos() {
 // o: orçamento montado no Tarifômetro (com id quando já estava guardado).
 function formGuardar(o) {
   const clientes = [...new Set([...E.orcamentos, ...E.corridas].map((x) => x.cliente).filter(Boolean))].sort();
-  abrir2(`<form class="pilha" novalidate><h2>Guardar orçamento</h2>
+  abrir2(`<form class="pilha" novalidate data-guia="guardar"><h2>Guardar orçamento</h2>
     <p class="mudo">${esc(R.reais(o.preco))} para ${esc(nomeDia(o.data))}, às ${esc(o.hora || '—')}.</p>
     ${campo('Cliente', `<input name="cliente" list="orc-clientes" autocomplete="off" maxlength="60" value="${esc(o.cliente || '')}">`)}
     <datalist id="orc-clientes">${clientes.map((c) => `<option value="${esc(c)}"></option>`).join('')}</datalist>
@@ -1780,7 +1807,7 @@ function verOrcamento(o) {
   if (!o) return;
   const c = corridaDo(o), texto = textoOrcamento(o), x = c && compara(o, c);
   const li = (n, l, fmt) => `<li><span>${n}</span><b>${l ? `${fmt(l.previsto)} → ${fmt(l.real)} (${pct(l.dif)})` : 'não medido'}</b></li>`;
-  abrir(`<div class="pilha"><h2>${esc(o.cliente)}</h2>
+  abrir(`<div class="pilha" data-guia="orcamento"><h2>${esc(o.cliente)}</h2>
     <p class="orc-texto">${esc(O.texto(texto))}</p>
     ${c ? `<h3>Orçado x real</h3><ul class="calc-contas">${li('Km', x.km, (v) => R.dec(v, 1))}${li('Tempo', x.min, (v) => R.duracaoCurta(v * 60000))}</ul>
       ${x.km && x.min ? '' : '<p class="fraco">Para medir, informe na corrida o km do hodômetro e o horário de início e fim.</p>'}
@@ -1819,7 +1846,7 @@ function cartaoOrcTags() {
     <ul class="calc-contas">${l.map((x) => `<li><span>${esc(x.tag)}</span><b>${x.fechados} de ${x.total} (${Math.round(x.fechados / x.total * 100)}%)</b></li>`).join('')}</ul></section>`;
 }
 function formLugar(l) {
-  abrir(`<form class="pilha" novalidate><h2>Lugar salvo</h2>${campo('Nome', `<input name="nome" maxlength="60" value="${esc(l.nome)}">`)}
+  abrir(`<form class="pilha" novalidate data-guia="lugar"><h2>Lugar salvo</h2>${campo('Nome', `<input name="nome" maxlength="60" value="${esc(l.nome)}">`)}
     <p class="mudo">${esc(l.endereco || '')} <a target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${+l.lat},${+l.lng}">Ver no Google Maps</a></p>
     <p class="fraco">Para mudar o ponto, use este nome no Tarifômetro, arraste o pino e salve de novo.</p>
     <div id="tags"></div>
@@ -1855,7 +1882,7 @@ function formDespesa(x = null) {
   const vId = x?.veiculo_id || veiculoPadrao();
   // Alimentação grava como "Alimentação: Comida" ou "Alimentação: Bebida".
   const [tipoBase, sub] = String(x?.tipo || 'Manutenção').split(': ');
-  abrir(`<form class="pilha" novalidate><h2>${x ? 'Editar despesa' : 'Despesa'}</h2>
+  abrir(`<form class="pilha" novalidate data-guia="despesa"><h2>${x ? 'Editar despesa' : 'Despesa'}</h2>
     ${campo('Tipo', chips('tipo', R.TIPOS_DESPESA, tipoBase))}
     <div id="bloco-alim" class="pilha">${campo('Alimentação', chips('alim', R.ALIMENTACAO, sub || 'Comida'))}
       <div class="campo" id="itens-alim"><span>Itens</span><div class="pilha" id="ia-linhas" style="gap:6px"></div><button type="button" class="btn pequeno fantasma" id="ia-add" style="margin-top:6px">+ Item</button></div>
@@ -2000,7 +2027,7 @@ function formDespesa(x = null) {
 
 function formVeiculo(x = null) {
   const motor = x?.motor || 'Flex';
-  abrir(`<form class="pilha" novalidate><h2>${x ? 'Editar veículo' : 'Novo veículo'}</h2>
+  abrir(`<form class="pilha" novalidate data-guia="veiculo"><h2>${x ? 'Editar veículo' : 'Novo veículo'}</h2>
     ${campo('Nome', `<input name="nome" required placeholder="ex.: Versa Vermelho" value="${esc(x?.nome || '')}">`)}
     ${campo('Placa', `<input name="placa" autocapitalize="characters" value="${esc(x?.placa || '')}">`)}
     ${campo('Motor', chips('motor', R.MOTORES, R.MOTORES.includes(motor) ? motor : 'Flex'))}
@@ -2044,6 +2071,7 @@ function formSenha() {
 
 // ---------- login e início ----------
 function telaLogin(msg = '') {
+  tutorial.parar();
   app.innerHTML = `<div class="login"><form class="cartao pilha" id="login">
       <img src="assets/marca.png" alt=""><h1 class="wordmark"><img src="assets/wordmark.png" alt="dryver"><small>CONTROLE DE ABASTECIMENTO</small></h1>
       ${msg ? `<div class="faixa">${esc(msg)}</div>` : ''}
@@ -2066,6 +2094,7 @@ async function iniciar() {
     E.usuario = await D.usuarioAtual();
     if (!E.usuario) return telaLogin();
     if (new URLSearchParams(location.search).get('volta') === 'painel' && !D.modoLocal) return location.replace('painel/');
+    tutorial.iniciar(E.usuario).then(confereGuia);
     await recarregar();
     render();
   } catch (e) {

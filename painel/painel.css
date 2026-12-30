@@ -24,7 +24,9 @@ body { -webkit-text-size-adjust: 100%; }
   border-radius: 999px; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.15); }
 .topo-site > *:hover { background: rgba(255,255,255,.12); }
 .volta-site { padding: 0 12px; }
-#olho-bt { width: 40px; justify-content: center; padding: 0; } #olho-bt svg { width: 20px; height: 20px; }
+#olho-bt, .topo-site #como-usar { width: 40px; justify-content: center; padding: 0; } #olho-bt svg { width: 20px; height: 20px; }
+/* Celular estreito: só o ‹, para os botões não cobrirem o logo. */
+@media (max-width: 389px) { .topo-site { right: 10px; gap: 4px; } .topo-site > *, #olho-bt, .topo-site #como-usar { width: 36px; justify-content: center; padding: 0; } .volta-site span { display: none; } }
 /* Olho fechado: a meta e os gastos do ano ficam sempre na tela, então viram pontinhos até a pessoa tocar no campo. */
 .valores-ocultos :is(#meta-valor, #gastos-form input):not(:focus) { -webkit-text-security: disc; }
 /* iPhone com o site instalado na tela inicial: o topo fica sob a barra de status. */
@@ -47,9 +49,10 @@ body { -webkit-text-size-adjust: 100%; }
   .volta-site { display: none; }
   .topo-site { top: 24px; right: 32px; }
   #olho-bt { width: 42px; min-height: 42px; border-radius: 12px; }
+  .topo-site #como-usar { width: auto; min-height: 42px; padding: 0 14px; border-radius: 12px; }
   #dash-root .pm { min-width: 0; padding: 24px 32px 48px; }
   #dash-root .pm .marca-dryver { display: none; }
-  #dash-root .pm .hero2 { padding-right: 60px; }
+  #dash-root .pm .hero2 { padding-right: 200px; }
 }
 @media (min-width: 960px) and (max-width: 1179px) { #dash-root { grid-template-columns: 216px minmax(0, 1fr); } #dash-root .pm { padding-inline: 24px; } }
 #dash-root .pm .titulo-pc { display: none; }

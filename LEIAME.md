@@ -17,6 +17,11 @@ Sem chaves em `config.js`, o site funciona em "modo local" (dados só no aparelh
 ## Testes
 `node tests/regras.test.mjs` e `node tests/calculo.test.mjs`
 
+## Tutorial guiado
+Na primeira vez em cada tela ou formulário, um balão explica cada parte. Motor em `js/tutorial.js`, textos em `js/tutorial-textos.js`, estilo em `tutorial.css`; o painel usa os mesmos (`painel/tutorial.js`).
+O que já foi visto fica na conta da pessoa (`user_metadata.tutorial`, no Supabase Auth) e vale no celular e no computador; não precisa de SQL.
+Tela ou função nova: escreva os passos em `js/tutorial-textos.js` na mesma entrega. Janela nova leva `data-guia="nome"`. Mudou o nome de um botão? Confira os textos que o citam. Teste: `node tests/tutorial.test.mjs`.
+
 ## Leitura por foto (hodômetro, bomba, nota fiscal)
 O site manda a foto (reduzida) para a função `ler-foto` do Supabase, que pede ao Claude para ler os números.
 Ativar uma vez:
